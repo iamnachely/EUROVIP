@@ -101,6 +101,15 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Carga(int id) =>
             await _srv.DetalleAsync(id) is { } d ? Json(d) : NotFound(new { mensaje = "Esa carga no existe." });
 
+        /// <summary>27/11/2026: las sugerencias, ideas, preguntas y comentarios que dejan los proveedores (de todos), para que Gestión las muestre al Super-Administrador y al Super-Comercial. Solo lectura.</summary>
+        [HttpGet("sugerencias")]
+        public async Task<IActionResult> Sugerencias([FromServices] ProveedoresSolicitudes sol, [FromQuery] int? cuenta)
+        {
+            var (items, _) = await sol.ListarAsync(cuenta, null);
+            var lista = items.Where(x => string.Equals(x.Tipo, "sugerencia", StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Creado_En).ToList();
+            return Json(new { items = lista, total = lista.Count });
+        }
+
         [HttpGet("catalogo")]
         public async Task<IActionResult> Catalogo()
         {
