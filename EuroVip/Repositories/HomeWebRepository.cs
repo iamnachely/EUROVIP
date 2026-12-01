@@ -25,7 +25,9 @@ namespace EuroVip.Repositories
         Task<bool> EditarSlideAsync(HwSlideDto dto);
         /// <summary>Historial de un slide (Carrusel_Crear/Imagenes/Editar/Precio de la auditoría), del más nuevo al más viejo.</summary>
         Task<List<HwCambioSlide>> HistorialSlideAsync(int id, string ruta);
-        Task<int> CrearSlideAsync(string ruta, string orientacion, string? url, bool activo);
+        Task<int> CrearSlideAsync(string ruta, string orientacion, string? url, bool activo, DateTime? inicio = null, DateTime? fin = null);
+        /// <summary>Activa/desactiva los slides programados según su inicio y fin. Devuelve cuántos cambiaron.</summary>
+        Task<int> AplicarProgramacionAsync();
         Task<string?> EliminarSlideAsync(int id);
         Task<bool> ExisteRutaAsync(string ruta);
         Task<HwSlide?> SlideAsync(int id);
@@ -74,6 +76,7 @@ namespace EuroVip.Repositories
             using var cn = _db.Conexion();
             // Arregla las tarjetas EXCURSION / TRASLADO de la Home que falten o estén desactualizadas (no escribe si están bien)
             await cn.ExecuteAsync("Eurovip.spSincronizaInicio", commandType: System.Data.CommandType.StoredProcedure);
+            await AplicarProgramacionAsync();   // los slides programados que ya empezaron o terminaron se ven bien al abrir la pantalla
             // 26/11/2026: las cuatro lecturas (contenedores, tarjetas, slides y destinos de slides) corren A LA VEZ, cada una con su conexión
             Task<List<T>> Q<T>(string sql, object? prm = null) => Task.Run(async () => { using var c = _db.Conexion(); return (await c.QueryAsync<T>(sql, prm)).ToList(); });
             var tConts = Q<HwContenedor>(@"
@@ -84,6 +87,7 @@ namespace EuroVip.Repositories
                 ORDER BY ISNULL(i.posicion_destino, 9999), i.id_destino", new { Idioma });
             var tSlides = Q<HwSlide>(@"
                 SELECT c.id_carrusel AS Id_Carrusel, c.orden AS Orden, RTRIM(c.orientacion) AS Orientacion, c.ruta AS Ruta, c.activo AS Activo, c.url AS Url,
+                       c.inicio_programado AS Inicio, c.fin_programado AS Fin,
                        CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.carrusel x WHERE x.ruta = c.ruta AND x.id_idioma = c.id_idioma AND x.formato = '2') THEN 1 ELSE 0 END AS bit) AS TieneTablet,
                        CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.carrusel x WHERE x.ruta = c.ruta AND x.id_idioma = c.id_idioma AND x.formato = '3') THEN 1 ELSE 0 END AS bit) AS TieneMovil
                 FROM Eurovip.carrusel c WHERE c.id_idioma = @Idioma AND ISNULL(c.formato, '1') = '1'
@@ -409,8 +413,23 @@ namespace EuroVip.Repositories
             return await cn.ExecuteAsync(@"
                 UPDATE c2 SET c2.orientacion = @or FROM Eurovip.carrusel c1 JOIN Eurovip.carrusel c2 ON c2.ruta = c1.ruta AND c2.id_idioma = c1.id_idioma
                 WHERE c1.id_carrusel = @Id_Carrusel;
-                UPDATE Eurovip.carrusel SET url = @url, activo = @Activo WHERE id_carrusel = @Id_Carrusel AND ISNULL(formato, '1') = '1';",
-                new { d.Id_Carrusel, or = d.Orientacion == "V" ? "V" : "H", url = Vacio(d.Url), d.Activo }) > 0;
+                -- con fechas, «activo» lo decide la ventana (inicio ≤ ahora < fin); sin fechas manda el interruptor, como siempre
+                UPDATE Eurovip.carrusel SET url = @url, inicio_programado = @ini, fin_programado = @fin,
+                       activo = CASE WHEN @ini IS NULL AND @fin IS NULL THEN @Activo
+                                     WHEN (@ini IS NULL OR @ini <= GETDATE()) AND (@fin IS NULL OR @fin > GETDATE()) THEN 1 ELSE 0 END
+                WHERE id_carrusel = @Id_Carrusel AND ISNULL(formato, '1') = '1';",
+                new { d.Id_Carrusel, or = d.Orientacion == "V" ? "V" : "H", url = Vacio(d.Url), d.Activo, ini = d.Inicio, fin = d.Fin }) > 0;
+        }
+
+        public async Task<int> AplicarProgramacionAsync()
+        {
+            using var cn = _db.Conexion();
+            return await cn.ExecuteAsync(@"
+                UPDATE c SET c.activo = x.debe
+                FROM Eurovip.carrusel c
+                    CROSS APPLY (SELECT CAST(CASE WHEN (c.inicio_programado IS NULL OR c.inicio_programado <= GETDATE())
+                                                   AND (c.fin_programado IS NULL OR c.fin_programado > GETDATE()) THEN 1 ELSE 0 END AS bit) AS debe) x
+                WHERE ISNULL(c.formato, '1') = '1' AND (c.inicio_programado IS NOT NULL OR c.fin_programado IS NOT NULL) AND c.activo <> x.debe;");
         }
 
         public async Task<bool> ExisteRutaAsync(string ruta)
@@ -420,16 +439,21 @@ namespace EuroVip.Repositories
         }
 
         /// <summary>Crea el slide: fila web (formato 1, al final del orden) + filas tablet (2) y móvil (3) inactivas, como BackTiTan.</summary>
-        public async Task<int> CrearSlideAsync(string ruta, string orientacion, string? url, bool activo)
+        public async Task<int> CrearSlideAsync(string ruta, string orientacion, string? url, bool activo, DateTime? inicio = null, DateTime? fin = null)
         {
+            if (inicio is not null || fin is not null)
+            {
+                var ahora = DateTime.Now;   // misma regla que el barrido: dentro de la ventana = activo
+                activo = (inicio is null || inicio <= ahora) && (fin is null || fin > ahora);
+            }
             using var cn = _db.Conexion();
             await cn.OpenAsync();
             using var tx = cn.BeginTransaction();
             var or = orientacion == "V" ? "V" : "H";
             var id = await cn.ExecuteScalarAsync<int>(@"
-                INSERT INTO Eurovip.carrusel (id_idioma, orden, orientacion, ruta, activo, url, formato)
-                VALUES (@Idioma, (SELECT ISNULL(MAX(orden), 0) + 1 FROM Eurovip.carrusel WHERE id_idioma = @Idioma AND ISNULL(formato, '1') = '1'), @or, @ruta, @activo, @url, '1');
-                SELECT CAST(SCOPE_IDENTITY() AS int);", new { Idioma, or, ruta, activo, url = Vacio(url) }, tx);
+                INSERT INTO Eurovip.carrusel (id_idioma, orden, orientacion, ruta, activo, url, formato, inicio_programado, fin_programado)
+                VALUES (@Idioma, (SELECT ISNULL(MAX(orden), 0) + 1 FROM Eurovip.carrusel WHERE id_idioma = @Idioma AND ISNULL(formato, '1') = '1'), @or, @ruta, @activo, @url, '1', @inicio, @fin);
+                SELECT CAST(SCOPE_IDENTITY() AS int);", new { Idioma, or, ruta, activo, url = Vacio(url), inicio, fin }, tx);
             await cn.ExecuteAsync(@"INSERT INTO Eurovip.carrusel (id_idioma, orden, orientacion, ruta, activo, url, formato)
                                     VALUES (@Idioma, -1, @or, @ruta, 0, NULL, '2'), (@Idioma, -1, @or, @ruta, 0, NULL, '3');", new { Idioma, or, ruta }, tx);
             tx.Commit();

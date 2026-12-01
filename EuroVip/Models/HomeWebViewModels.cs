@@ -78,6 +78,9 @@ namespace EuroVip.Models
         public string? Url { get; set; }
         public bool TieneTablet { get; set; }
         public bool TieneMovil { get; set; }
+        /// <summary>Programación opcional: desde cuándo (null = ya) y hasta cuándo (null = sin fin) sale el slide. Sin ninguna de las dos es manual.</summary>
+        public DateTime? Inicio { get; set; }
+        public DateTime? Fin { get; set; }
         /// <summary>Hora de las imágenes del slide (?v=…): cambia al reemplazarlas, así el navegador no muestra la vieja de su caché.</summary>
         public string Version { get; set; } = "0";
         public List<HwSlideDestino> Destinos { get; set; } = new();
@@ -200,6 +203,9 @@ namespace EuroVip.Models
         public string Orientacion { get; set; } = "H";
         [StringLength(500)] public string? Url { get; set; }
         public bool Activo { get; set; }
+        /// <summary>Programación opcional. Si viene Inicio y/o Fin, «Activo» lo decide la fecha, no el interruptor.</summary>
+        public DateTime? Inicio { get; set; }
+        public DateTime? Fin { get; set; }
     }
 
     public class HwSlideDestinoDto

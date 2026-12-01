@@ -74,6 +74,7 @@ builder.Services.AddSingleton<EuroVip.Services.AgenciaImagenes>();
 builder.Services.AddSingleton<EuroVip.Services.AgenciaEnvioJob>();
 builder.Services.AddScoped<EuroVip.Services.AgenciaProgramador>();             // CAMBIO 138: envíos programados de Agencia
 builder.Services.AddHostedService<EuroVip.Services.AgenciaProgramadorWorker>();
+builder.Services.AddHostedService<EuroVip.Services.SliderProgramadoWorker>();   // 01/12/2026: activa/desactiva solo los slides con inicio y/o fin
 // CAMBIO 140: cargas de proveedores (revisión, publicación con el mismo guardado de cada pantalla y alta programada)
 builder.Services.AddScoped<EuroVip.Services.GuardadoProductos>();
 builder.Services.AddScoped<EuroVip.Services.ProveedoresCarga>();

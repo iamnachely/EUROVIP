@@ -254,18 +254,29 @@ namespace EuroVip.Controllers
         {
             if (!string.IsNullOrWhiteSpace(dto.Url) && !dto.Url.StartsWith("http") && !dto.Url.StartsWith("/"))
                 return BadRequest(new { mensaje = "El enlace debe empezar por https:// o por /" });
+            if (ErrorProgramacion(dto.Inicio, dto.Fin) is string mal) return BadRequest(new { mensaje = mal });
             if (!await _repo.EditarSlideAsync(dto)) return NotFound(new { mensaje = "No encontramos ese slide." });
             await Auditar("Carrusel_Editar", dto);
-            return Json(new { ok = true, mensaje = "Slide guardado." });
+            var prog = dto.Inicio is not null || dto.Fin is not null;
+            return Json(new { ok = true, mensaje = prog ? "Slide guardado. Se activa y se desactiva solo según las fechas." : "Slide guardado." });
+        }
+
+        /// <summary>Programación opcional del slide: el fin tiene que ser después del inicio y no puede haber pasado ya.</summary>
+        private static string? ErrorProgramacion(DateTime? inicio, DateTime? fin)
+        {
+            if (fin is not null && inicio is not null && fin <= inicio) return "La fecha de fin tiene que ser después de la de inicio.";
+            if (fin is not null && fin <= DateTime.Now) return "La fecha de fin ya pasó: elige una fecha futura o quita la programación.";
+            return null;
         }
 
         /// <summary>Nuevo slide con sus 3 imágenes (web obligatoria; tablet y móvil opcionales: si faltan se usa la web).</summary>
         [HttpPost, ValidateAntiForgeryToken]
         [RequestSizeLimit(3 * MaxImagen + 200_000)]
         public async Task<IActionResult> NuevoSlide([FromForm] string nombre, [FromForm] string orientacion, [FromForm] string? url, [FromForm] bool activo,
-                                                    IFormFile? web, IFormFile? tablet, IFormFile? movil)
+                                                    [FromForm] DateTime? inicio, [FromForm] DateTime? fin, IFormFile? web, IFormFile? tablet, IFormFile? movil)
         {
             if (web is null) return BadRequest(new { mensaje = "Sube al menos la imagen para web." });
+            if (ErrorProgramacion(inicio, fin) is string malProg) return BadRequest(new { mensaje = malProg });
             var baseNombre = Regex.Replace((nombre ?? "").Trim(), @"[^A-Za-z0-9_\-]", "");
             if (baseNombre.Length < 3) return BadRequest(new { mensaje = "Escribe un nombre de archivo de al menos 3 letras (sin espacios ni símbolos)." });
             var ext = await ImagenSegura.ExtensionAsync(web);
@@ -276,8 +287,8 @@ namespace EuroVip.Controllers
 
             var error = await GuardarImagenes(ruta, web, tablet ?? web, movil ?? web, nuevo: true);
             if (error is not null) return BadRequest(new { mensaje = error });
-            var id = await _repo.CrearSlideAsync(ruta, orientacion, url, activo);
-            await Auditar("Carrusel_Crear", new { id, ruta, orientacion, url, activo, tablet = tablet is not null, movil = movil is not null });
+            var id = await _repo.CrearSlideAsync(ruta, orientacion, url, activo, inicio, fin);
+            await Auditar("Carrusel_Crear", new { id, ruta, orientacion, url, activo, inicio, fin, tablet = tablet is not null, movil = movil is not null });
             return Json(new { ok = true, id, mensaje = "Slide creado." });
         }
 

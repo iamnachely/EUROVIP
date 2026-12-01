@@ -160,6 +160,8 @@
     .cr-card.hw-hueco { border: 2.5px dashed var(--ev-teal); background: color-mix(in srgb, var(--ev-aqua) 22%, var(--ev-surface)); }
     .cr-card.hw-hueco > * { opacity: 0; }
     .cr-card.sobre { outline: 3px solid var(--ev-teal); }
+    .cr-prog { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--ev-surface-2); color: var(--ev-muted); }
+    .cr-prog.on { background: #E7F6EC; color: #067647; }
     .cr-card.inactivo .cr-img { filter: grayscale(.9); opacity: .55; }
     .cr-img { position: relative; aspect-ratio: 16 / 7; background: var(--ev-grad-soft); }
     .cr-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -603,6 +605,44 @@ const HW = (() => {
     }
 
     // ===================== CARRUSEL =====================
+    // Programación opcional del slide (inicio y/o fin). Sin fechas: manual, como siempre.
+    const fechaProg = iso => new Date(iso).toLocaleString('es-DO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const textoProg = s => s.inicio && s.fin ? `Del ${fechaProg(s.inicio)} al ${fechaProg(s.fin)}` : s.inicio ? `Desde el ${fechaProg(s.inicio)}, sin fin` : `Activo hasta el ${fechaProg(s.fin)}`;
+    function estadoProg(s) {
+        const ahora = Date.now(), ini = s.inicio ? new Date(s.inicio).getTime() : null, fin = s.fin ? new Date(s.fin).getTime() : null;
+        if (ini && ini > ahora) return `Empieza ${fechaProg(s.inicio)}`;
+        if (fin && fin <= ahora) return `Terminó ${fechaProg(s.fin)}`;
+        return fin ? `Activo hasta ${fechaProg(s.fin)}` : 'Programado · activo';
+    }
+    const valorFecha = iso => (iso || '').slice(0, 16);
+    /** Bloque «Programar fechas» del formulario del slide (nuevo y editar). */
+    function bloqueProg(s) {
+        const on = !!(s && (s.inicio || s.fin));
+        return `<div class="ui-sec"><div class="ui-sec-t"><span><i class="bi bi-calendar-event"></i></span> Programar fechas <small>opcional</small></div>
+            <label class="ui-switch"><input type="checkbox" id="sPrg" ${on ? 'checked' : ''}><span class="tr"></span> Activarlo y desactivarlo solo, según fechas</label>
+            <div id="sPrgCampos" ${on ? '' : 'hidden'} style="margin-top:10px">
+                <div class="ui-row r3">
+                    <div class="ui-f"><label>Inicio <em>opcional · vacío = ya</em></label><input type="datetime-local" id="sIni" value="${valorFecha(s?.inicio)}"></div>
+                    <div class="ui-f"><label>Fin <em>opcional · vacío = sin fin</em></label><input type="datetime-local" id="sFin" value="${valorFecha(s?.fin)}"></div>
+                </div>
+                <div class="ui-help">Solo inicio: se activa en esa fecha y se queda. Solo fin: está activo ya y se desactiva al llegar el fin. Inicio y fin: sale solo entre las dos fechas.
+                    Si el slide está programado, el interruptor «Activo» no se usa: lo decide la fecha. Para volver a manejarlo a mano, apaga esta opción.</div>
+            </div></div>`;
+    }
+    function ligarProg() {
+        const act = () => { const p = $('#sPrg').checked; $('#sPrgCampos').hidden = !p; if ($('#sAct')) $('#sAct').disabled = p; };
+        $('#sPrg').onchange = act; act();
+    }
+    /** Lee el bloque: { Inicio, Fin } (null si no se programa) o { error }. */
+    function leerProg() {
+        if (!$('#sPrg').checked) return { Inicio: null, Fin: null };
+        const ini = $('#sIni').value || null, fin = $('#sFin').value || null;
+        if (!ini && !fin) return { error: 'Pon la fecha de inicio, la de fin, o apaga «Activarlo y desactivarlo solo».' };
+        if (ini && fin && fin <= ini) return { error: 'La fecha de fin tiene que ser después de la de inicio.' };
+        if (fin && new Date(fin) <= new Date()) return { error: 'La fecha de fin ya pasó: elige una fecha futura.' };
+        return { Inicio: ini, Fin: fin };
+    }
+
     function pintarCarrusel() {
         const lista = D.slides.filter(s => crFiltro === '' || String(+s.activo) === crFiltro).sort((a, b) => (b.activo - a.activo) || a.orden - b.orden);
         const activosOrden = D.slides.filter(x => x.activo).sort((a, b) => a.orden - b.orden).map(x => x.id_Carrusel);
@@ -616,7 +656,9 @@ const HW = (() => {
                     <div class="cr-fmt"><span>Web</span><span class="${s.tieneTablet ? '' : 'no'}">Tablet</span><span class="${s.tieneMovil ? '' : 'no'}">Móvil</span>${s.url ? '<span style="background:var(--ev-surface-2);color:var(--ev-text)"><i class="bi bi-link-45deg"></i> enlace</span>' : ''}</div>
                     <div class="cr-precios">${s.destinos.length ? s.destinos.map(d => `<span class="${d.precio > 0 && d.precio < PRECIO_ALERTA ? 'mal' : ''}" title="${esc(d.origen)} → ${esc(d.destino)} · campaña ${d.id_Campanya}">${esc(d.destino)} ${d.precio > 0 ? EV.dinero(d.precio) : 'sin precio'}</span>`).join('') : '<span style="color:var(--ev-muted)">Sin precio "desde"</span>'}</div>
                     ${malos ? `<div class="ui-help" style="color:#B54708;margin-top:6px"><i class="bi bi-exclamation-triangle"></i> ${malos} precio(s) menores a ${EV.dinero(PRECIO_ALERTA)}: revísalos</div>` : ''}
-                    <div class="cr-pie"><label class="ui-switch" title="Activo en la web"><input type="checkbox" data-sact="${s.id_Carrusel}" ${s.activo ? 'checked' : ''}><span class="tr"></span> ${s.activo ? 'Activo' : 'Inactivo'}</label>
+                    <div class="cr-pie">${s.inicio || s.fin
+                        ? `<span class="cr-prog ${s.activo ? 'on' : ''}" title="${esc(textoProg(s))}"><i class="bi bi-calendar-event"></i> ${esc(estadoProg(s))}</span>`
+                        : `<label class="ui-switch" title="Activo en la web"><input type="checkbox" data-sact="${s.id_Carrusel}" ${s.activo ? 'checked' : ''}><span class="tr"></span> ${s.activo ? 'Activo' : 'Inactivo'}</label>`}
                         <span class="sp"></span>${s.activo ? `<span class="cr-mover" role="group" aria-label="Mover en el carrusel">
                             <button type="button" data-smover="${s.id_Carrusel}" data-paso="-1" ${pos <= 0 ? 'disabled' : ''} title="Mover hacia atrás (antes)" aria-label="Mover hacia atrás"><i class="bi bi-chevron-left"></i></button>
                             <button type="button" data-smover="${s.id_Carrusel}" data-paso="1" ${pos >= activosOrden.length - 1 ? 'disabled' : ''} title="Mover hacia delante (después)" aria-label="Mover hacia delante"><i class="bi bi-chevron-right"></i></button></span>` : ''}<button type="button" class="ev-btn ghost sm" data-sed="${s.id_Carrusel}"><i class="bi bi-pencil"></i> Editar</button></div></div></article>`;
@@ -696,7 +738,7 @@ const HW = (() => {
     async function abrirSlide(id) {
         const s = D.slides.find(x => x.id_Carrusel === id); if (!s) return;
         slideActual = s; cat ??= await EVC.catalogos();
-        $('#sdTitulo').textContent = s.ruta; $('#sdSub').textContent = s.activo ? `Posición ${s.orden} del carrusel` : 'Inactivo (no sale en la web)';
+        $('#sdTitulo').textContent = s.ruta; $('#sdSub').textContent = s.inicio || s.fin ? `${estadoProg(s)} · ${textoProg(s)}` : s.activo ? `Posición ${s.orden} del carrusel` : 'Inactivo (no sale en la web)';
         $('#sdEliminar').hidden = false; $('#sdGuardar').hidden = false;
         const vista = (d, et) => `<div class="cr-vista"><div class="im"><img src="${esc(img(s.ruta, d))}&t=${Date.now()}" alt="" onerror="this.replaceWith('Sin imagen')"></div><small>${et}</small>
             <label><input type="file" accept="image/jpeg,image/png,image/webp" data-rep="${d}" hidden><i class="bi bi-arrow-repeat"></i> Reemplazar</label></div>`;
@@ -709,6 +751,7 @@ const HW = (() => {
                     <div class="ui-f" style="grid-column:span 2"><label>Enlace al pulsar <em>opcional</em></label><input id="sUrl" maxlength="500" placeholder="https://… o /ruta-de-la-web" value="${esc(s.url || '')}"></div>
                 </div>
                 <label class="ui-switch"><input type="checkbox" id="sAct" ${s.activo ? 'checked' : ''}><span class="tr"></span> Activo (sale en la web)</label></div>
+            ${bloqueProg(s)}
             <div class="ui-sec"><div class="ui-sec-t"><span>2</span> Precio "desde" que muestra el slide <small>se puede recalcular con lo que hay a la venta</small></div>
                 <div id="sPrecios"></div>
                 <div class="hb-form" style="padding:14px;border-radius:16px;background:var(--ev-grad-soft);border:1px solid var(--ev-line);margin-top:10px">
@@ -723,6 +766,7 @@ const HW = (() => {
                         <div style="display:flex;gap:6px"><button type="button" class="ev-btn ghost sm" id="pCalc" title="Calcular con las ofertas a la venta"><i class="bi bi-calculator"></i></button><button type="button" class="ev-btn sm" id="pAdd"><i class="bi bi-plus-lg"></i></button></div>
                     </div></div></div>`;
         $('#sOri').value = s.orientacion === 'V' ? 'V' : 'H';
+        ligarProg();
         const gen = cat.campanyas.find(c => c.texto === 'DTGeneral'); if (gen) $('#pCam').value = gen.valor;
         pintarPrecios();
         EV.picker($('#pOri'), { url: q => `/Circuitos/Destinos?pais=ES&q=${q}`, limpiar: false, map: x => ({ valor: x.valor, texto: x.texto, icono: 'bi-geo' }), onSelect: m => $('#pOri').value = m.valor });
@@ -777,8 +821,9 @@ const HW = (() => {
 
     async function guardarSlide() {
         if (!slideActual) return guardarNuevoSlide();
+        const prog = leerProg(); if (prog.error) { EV.toast(prog.error, 'err'); return; }
         try {
-            const r = await EV.post('/HomeWeb/Slide', { Id_Carrusel: slideActual.id_Carrusel, Orientacion: $('#sOri').value, Url: $('#sUrl').value.trim() || null, Activo: $('#sAct').checked });
+            const r = await EV.post('/HomeWeb/Slide', { Id_Carrusel: slideActual.id_Carrusel, Orientacion: $('#sOri').value, Url: $('#sUrl').value.trim() || null, Activo: $('#sAct').checked, ...prog });
             EV.toast(r.mensaje); dS.cerrar(); cargar();
         } catch (e) { EV.toast(e.message, 'err'); }
     }
@@ -798,7 +843,9 @@ const HW = (() => {
                     <div class="ui-f"><label>Enlace al pulsar <em>opcional</em></label><input id="sUrl" maxlength="500" placeholder="https://…"></div>
                 </div>
                 <label class="ui-switch"><input type="checkbox" id="sAct" checked><span class="tr"></span> Activo (sale en la web al final del carrusel)</label>
-                <div class="ui-help" style="margin-top:8px">Después de crearlo podrás agregarle el precio "desde".</div></div>`;
+                <div class="ui-help" style="margin-top:8px">Después de crearlo podrás agregarle el precio "desde".</div></div>
+            ${bloqueProg(null)}`;
+        ligarProg();
         const files = {};
         $$('[data-nf]').forEach(inp => {
             const lab = inp.closest('label'), poner = f => { if (!f) return; files[inp.dataset.nf] = f; lab.querySelector('span').innerHTML = `<img src="${URL.createObjectURL(f)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`;
@@ -817,7 +864,9 @@ const HW = (() => {
         if (!f.web) { EV.toast('Sube la imagen para web.', 'err'); return; }
         const nom = $('#nNom').value.trim();
         if (!/^[A-Za-z0-9_\-]{3,}$/.test(nom)) { const fl = $('#nNom').closest('.ui-f'); fl.classList.add('err'); fl.querySelector('.msg').textContent = 'Mínimo 3 letras, sin espacios ni símbolos'; return; }
+        const prog = leerProg(); if (prog.error) { EV.toast(prog.error, 'err'); return; }
         const fd = new FormData();
+        if (prog.Inicio) fd.append('inicio', prog.Inicio); if (prog.Fin) fd.append('fin', prog.Fin);
         fd.append('nombre', nom); fd.append('orientacion', $('#sOri').value); fd.append('url', $('#sUrl').value.trim()); fd.append('activo', $('#sAct').checked);
         ['web', 'tablet', 'movil'].forEach(k => f[k] && fd.append(k, f[k]));
         const b = $('#sdGuardar'), html = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="ui-spin"></span> Subiendo…';

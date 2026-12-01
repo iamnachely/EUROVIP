@@ -7574,3 +7574,13 @@ SELECT id_destino, COUNT(*) n, MIN(precio) desde FROM Eurovip.servicio_excursion
 SELECT id, id_servicio, id_destino, descripcion, CAST(precioWeb AS decimal(10,2)) precio, contenedor FROM Eurovip.inicio WHERE tipo_servicio = 'EXCURSION';
 SELECT 'destino no existe' t, COUNT(*) FROM Eurovip.servicio_excursion e WHERE NOT EXISTS (SELECT 1 FROM Eurovip.destino d WHERE d.id_destino = e.id_destino AND d.id_idioma = 'ES');
 COMMIT;
+
+
+/* ---------- CAMBIO 143: SLIDERS PROGRAMADOS en la Home de la web (01/12/2026) ----------
+   Cada slide puede tener inicio y/o fin (opcionales). Sin fechas = manual como siempre; solo inicio = se activa y se queda;
+   solo fin = activo ya y se apaga al llegar; inicio y fin = activo solo entre las dos. BackEurovip pone "activo" en 1/0 cada minuto.
+   Script para el 10.10.10.29: Database/SLIDER_PROGRAMADO_01DIC2026.sql (idempotente; columnas nuevas en NULL, nada existente cambia). */
+IF COL_LENGTH('Eurovip.carrusel', 'inicio_programado') IS NULL ALTER TABLE Eurovip.carrusel ADD inicio_programado datetime NULL;
+GO
+IF COL_LENGTH('Eurovip.carrusel', 'fin_programado') IS NULL ALTER TABLE Eurovip.carrusel ADD fin_programado datetime NULL;
+GO
