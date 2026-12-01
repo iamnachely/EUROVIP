@@ -59,7 +59,7 @@
     .cx-day { border: 1.5px solid var(--ev-line); border-radius: 20px; padding: 16px; margin-bottom: 12px; background: var(--ev-surface); animation: uiFade .3s var(--ev-ease); }
     /* 01/12/2026: Visitas, Régimen, Transporte y Alojamiento de cada día, uno debajo del otro (antes iban en una sola línea horizontal) */
     .cx-dia-datos { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 12px; }
-    .cx-lista { width: 100%; min-height: 100px; max-height: 420px; resize: vertical; line-height: 1.5; font: inherit; white-space: pre-wrap; }
+    .cx-lista { width: 100%; min-height: 180px; max-height: 900px; resize: vertical; line-height: 1.5; font: inherit; white-space: pre-wrap; }
     .cx-day-h { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
     .cx-day-n { width: 42px; height: 42px; border-radius: 14px; background: var(--ev-ink); color: var(--ev-aqua); display: grid; place-items: center; font-weight: 800; flex-shrink: 0; line-height: 1; text-align: center; font-size: 11px; }
     .cx-day-n b { display: block; font-size: 17px; }
@@ -508,9 +508,9 @@ const CX = (() => {
     /** Campo del día (Visitas, Régimen, Transporte, Alojamiento): cuadro amplio de varias líneas, para escribir libremente. */
     function campoLista(k, etiqueta, valor, dl, ph, max) {
         return `<div class="ui-f"><label>${etiqueta}</label>
-            <textarea data-k="${k}" class="cx-lista" rows="4" maxlength="${max}" placeholder="${esc(ph)}">${esc(valor)}</textarea></div>`;
+            <textarea data-k="${k}" class="cx-lista" rows="7" maxlength="${max}" placeholder="${esc(ph)}">${esc(valor)}</textarea></div>`;
     }
-    const crecer = t => { t.style.height = 'auto'; t.style.height = Math.min(Math.max(t.scrollHeight + 2, 100), 420) + 'px'; };
+    const crecer = t => { t.style.height = 'auto'; t.style.height = Math.min(Math.max(t.scrollHeight + 2, 180), 900) + 'px'; };
     function ligarListas() {
         const caja = $('#edDias');
         $$('.cx-lista', caja).forEach(crecer);
