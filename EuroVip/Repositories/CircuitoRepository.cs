@@ -241,9 +241,9 @@ namespace EuroVip.Repositories
                     titulo = Corta(d.Titulo.Trim(), 200),
                     descripcion = string.IsNullOrWhiteSpace(d.Descripcion) ? "-" : d.Descripcion.Trim(),
                     visitas = Nulo(d.Visitas),
-                    regimen = Corta(Nulo(d.Regimen), 200),
-                    transporte = Corta(Nulo(d.Transporte), 200),
-                    tipo_alojamiento = Corta(Nulo(d.Tipo_Alojamiento), 20),
+                    regimen = Corta(Nulo(d.Regimen), 1000),
+                    transporte = Corta(Nulo(d.Transporte), 1000),
+                    tipo_alojamiento = Corta(Nulo(d.Tipo_Alojamiento), 500),
                     caratula = Corta(Nulo(d.Caratula), 200)
                 }, tx, commandType: CommandType.StoredProcedure);
             }

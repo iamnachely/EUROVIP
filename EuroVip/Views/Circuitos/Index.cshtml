@@ -58,7 +58,12 @@
     /* Editor: itinerario */
     .cx-day { border: 1.5px solid var(--ev-line); border-radius: 20px; padding: 16px; margin-bottom: 12px; background: var(--ev-surface); animation: uiFade .3s var(--ev-ease); }
     /* 01/12/2026: Visitas, Régimen, Transporte y Alojamiento de cada día, uno debajo del otro (antes iban en una sola línea horizontal) */
-    .cx-dia-datos { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
+    .cx-dia-datos { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 12px; }
+    .cx-lista { width: 100%; min-height: 64px; max-height: 360px; resize: vertical; line-height: 1.5; font: inherit; white-space: pre-wrap; }
+    .cx-lista-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+    .cx-chip, .cx-sel { font: inherit; font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--ev-line); background: var(--ev-surface); color: var(--ev-ink); cursor: pointer; }
+    .cx-chip:hover, .cx-sel:hover { border-color: var(--ev-aqua); }
+    .cx-lista-ayuda { margin-left: auto; font-size: 11.5px; color: var(--ev-muted); }
     .cx-day-h { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
     .cx-day-n { width: 42px; height: 42px; border-radius: 14px; background: var(--ev-ink); color: var(--ev-aqua); display: grid; place-items: center; font-weight: 800; flex-shrink: 0; line-height: 1; text-align: center; font-size: 11px; }
     .cx-day-n b { display: block; font-size: 17px; }
@@ -504,6 +509,47 @@ const CX = (() => {
         }));
     }
 
+    /** Campo de lista del día (Visitas, Régimen, Transporte, Alojamiento): varias líneas, con viñetas y opciones sugeridas. */
+    function campoLista(k, etiqueta, valor, dl, ph, max) {
+        const opts = dl ? [...(document.getElementById(dl)?.options || [])].map(o => `<option value="${esc(o.value)}">${esc(o.value)}</option>`).join('') : '';
+        return `<div class="ui-f"><label>${etiqueta}</label>
+            <textarea data-k="${k}" class="cx-lista" rows="2" maxlength="${max}" placeholder="${esc(ph)}">${esc(valor)}</textarea>
+            <div class="cx-lista-bar"><button type="button" class="cx-chip" data-vinetas title="Poner o quitar viñetas en todas las líneas"><i class="bi bi-list-ul"></i> Viñetas</button>
+                ${opts ? `<select class="cx-sel" data-agregar aria-label="Agregar una opción a ${etiqueta}"><option value="">+ Agregar opción…</option>${opts}</select>` : ''}
+                <span class="cx-lista-ayuda">Enter = otra línea</span></div></div>`;
+    }
+    const crecer = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 360) + 'px'; };
+    function ligarListas() {
+        const caja = $('#edDias');
+        $$('.cx-lista', caja).forEach(crecer);
+        if (caja._listas) return; caja._listas = true;
+        caja.addEventListener('input', e => { if (e.target.matches('.cx-lista')) crecer(e.target); });
+        caja.addEventListener('keydown', e => {
+            const t = e.target; if (!t.matches?.('.cx-lista') || e.key !== 'Enter' || e.shiftKey) return;
+            const ini = t.selectionStart, antes = t.value.slice(0, ini), linea = antes.slice(antes.lastIndexOf('\n') + 1);
+            if (!linea.startsWith('• ')) return;
+            e.preventDefault();
+            if (linea === '• ') { t.value = antes.slice(0, ini - 2) + t.value.slice(t.selectionEnd); t.setSelectionRange(ini - 2, ini - 2); }   // viñeta vacía + Enter = salir de la lista
+            else { t.setRangeText('\n• ', ini, t.selectionEnd, 'end'); }
+            crecer(t);
+        });
+        caja.addEventListener('click', e => {
+            const b = e.target.closest('[data-vinetas]'); if (!b) return;
+            const t = b.closest('.ui-f').querySelector('.cx-lista'), ls = t.value.split('\n');
+            const con = ls.filter(l => l.trim()).every(l => l.startsWith('• '));
+            t.value = ls.map(l => l.trim() ? (con ? l.replace(/^• /, '') : (l.startsWith('• ') ? l : '• ' + l.replace(/^[-*]\s+/, ''))) : l).join('\n');
+            crecer(t); t.focus();
+        });
+        caja.addEventListener('change', e => {
+            const s = e.target.closest('[data-agregar]'); if (!s || !s.value) return;
+            const t = s.closest('.ui-f').querySelector('.cx-lista'), v = s.value; s.value = '';
+            const ls = t.value.split('\n').filter(l => l.trim()), usaVin = ls.length > 0 && ls.every(l => l.startsWith('• '));
+            if (ls.some(l => l.replace(/^• /, '').trim().toLowerCase() === v.toLowerCase())) { EV.toast('Esa opción ya está en la lista.', 'info'); return; }
+            t.value = (ls.length ? ls.join('\n') + '\n' : '') + (ls.length && usaVin ? '• ' : '') + v;
+            crecer(t);
+        });
+    }
+
     function pintarDias() {
         $('#nDias').textContent = estado.dias.length;
         if (!estado.dias.length) { $('#edDias').innerHTML = '<div class="ui-empty" style="padding:24px"><p style="margin:0">Sin itinerario. Usa "Generar días según las noches" para empezar rápido.</p></div>'; return; }
@@ -518,10 +564,10 @@ const CX = (() => {
                 </div>
                 <div class="ui-f"><textarea data-k="descripcion" placeholder="¿Qué se hace este día?">${esc(d.descripcion)}</textarea></div>
                 <div class="cx-dia-datos">
-                    <div class="ui-f"><label>Visitas</label><input data-k="visitas" value="${esc(d.visitas)}" placeholder="Templo, mercado…"></div>
-                    <div class="ui-f"><label>Régimen</label><input data-k="regimen" list="dlRegimen" maxlength="200" value="${esc(d.regimen)}" placeholder="Desayuno, MP…"></div>
-                    <div class="ui-f"><label>Transporte</label><input data-k="transporte" list="dlTransporte" maxlength="200" value="${esc(d.transporte)}"></div>
-                    <div class="ui-f"><label>Alojamiento</label><input data-k="aloj" list="dlAloj" maxlength="20" value="${esc(d.tipo_Alojamiento)}"></div>
+                    ${campoLista('visitas', 'Visitas', d.visitas, '', 'Una visita por línea. Ej.: Templo del Cielo', 4000)}
+                    ${campoLista('regimen', 'Régimen', d.regimen, 'dlRegimen', 'Ej.: Desayuno', 1000)}
+                    ${campoLista('transporte', 'Transporte', d.transporte, 'dlTransporte', 'Ej.: Vuelo', 1000)}
+                    ${campoLista('aloj', 'Alojamiento', d.tipo_Alojamiento, 'dlAloj', 'Ej.: Hotel', 500)}
                 </div>
                 <input type="hidden" data-k="caratula" value="${esc(d.caratula)}">
                 <div class="cx-dimg" data-dia="${i}">
@@ -531,6 +577,7 @@ const CX = (() => {
                     ${d.caratula ? `<button type="button" class="ui-ibtn danger" data-quitar-dia="${i}" title="Quitar imagen del día"><i class="bi bi-x-lg"></i></button>` : ''}
                 </div>
             </div>`).join('');
+        ligarListas();
     }
 
     let cat = null;   // campañas y países para el editor de salidas

@@ -7584,3 +7584,8 @@ IF COL_LENGTH('Eurovip.carrusel', 'inicio_programado') IS NULL ALTER TABLE Eurov
 GO
 IF COL_LENGTH('Eurovip.carrusel', 'fin_programado') IS NULL ALTER TABLE Eurovip.carrusel ADD fin_programado datetime NULL;
 GO
+
+
+/* ---------- CAMBIO 144: CIRCUITOS - Visitas, Régimen, Transporte y Alojamiento del día como listas (01/12/2026) ----------
+   Se escriben en varias líneas con viñetas. regimen y transporte pasan a varchar(1000), tipo_alojamiento a varchar(500) (solo ampliar)
+   y spInsertaCircuitoItinerario acepta esos tamaños. Script para el 10.10.10.29: Database/CIRCUITO_ITINERARIO_LISTAS_01DIC2026.sql */
