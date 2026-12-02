@@ -7601,3 +7601,11 @@ ALTER TABLE Eurovip.circuito_itinerario ALTER COLUMN transporte       varchar(ma
 GO
 ALTER TABLE Eurovip.circuito_itinerario ALTER COLUMN tipo_alojamiento varchar(max) NULL;
 GO
+
+
+/* ---------- CAMBIO 146: CIRCUITOS - el nombre del circuito admite hasta 200 caracteres (02/12/2026) ----------
+   nombre_circuito pasa de varchar(50) a varchar(200) en circuito, circuito_destino, circuito_itinerario, servicio_circuito,
+   servicio_circuito_alojamiento y multimedia (solo ampliar; las llaves foráneas y las reglas de multimedia se quitan y se recrean
+   idénticas dentro de una transacción). Los procedimientos spInsertarServicioCircuitoAlojamiento y spInsertaCircuitoItinerario
+   reciben el nombre en varchar(200). Se usa 200 porque circuito_destino_prioridad.codigo es nvarchar(200).
+   Script para el 10.10.10.29: Database/CIRCUITO_NOMBRE_200_02DIC2026.sql (correr ANTES de publicar BackEurovip) */

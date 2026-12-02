@@ -73,7 +73,7 @@ namespace EuroVip.Models
         public string Codigo { get; set; } = "";
 
         [Required(ErrorMessage = "Escribe el nombre del circuito")]
-        [StringLength(50, ErrorMessage = "Máximo 50 caracteres")]
+        [StringLength(200, ErrorMessage = "Máximo 200 caracteres")]
         [RegularExpression(@"^[\p{L}\p{M}\p{N}' ]+$", ErrorMessage = "Solo letras, números, espacios y apóstrofo (sin guiones ni símbolos)")]
         public string Nombre { get; set; } = "";
 
