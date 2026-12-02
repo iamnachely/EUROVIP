@@ -7609,3 +7609,11 @@ GO
    idénticas dentro de una transacción). Los procedimientos spInsertarServicioCircuitoAlojamiento y spInsertaCircuitoItinerario
    reciben el nombre en varchar(200). Se usa 200 porque circuito_destino_prioridad.codigo es nvarchar(200).
    Script para el 10.10.10.29: Database/CIRCUITO_NOMBRE_200_02DIC2026.sql (correr ANTES de publicar BackEurovip) */
+
+
+/* ---------- CAMBIO 147: WEB - la ficha de un circuito con nombre de más de 50 caracteres daba 404 (02/12/2026) ----------
+   Eurovip.spPortalObtenerCircuito recibía el nombre en @Nombre varchar(50): «Super Egipto con crucero 3 días en el Nilo y
+   Turquía» (52) llegaba cortado, no coincidía con ningún circuito y la web mostraba «Esta página se fue de viaje».
+   Solo se amplía el parámetro a varchar(200) (igual que la columna, CAMBIO 146). Se aplicó en el 10.10.10.29 y la API
+   (/catalogo/publico/circuitos/{nombre}) pasó de 404 a 200.
+   Script para el 10.10.10.29: Database/PORTAL_CIRCUITO_NOMBRE_200_02DIC2026.sql (idempotente). */
