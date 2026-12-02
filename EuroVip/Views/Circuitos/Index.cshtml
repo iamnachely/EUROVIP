@@ -231,9 +231,9 @@
 
         <!-- DESTINOS -->
         <section class="ui-pane" id="tDestinos">
-            <div class="ui-note info"><i class="bi bi-info-circle"></i><div><b>Obligatorio: al menos un destino.</b> Elige el país y busca los destinos que recorre el circuito. Se guardan en el orden en que los agregues.</div></div>
+            <div class="ui-note info"><i class="bi bi-info-circle"></i><div><b>Obligatorio: al menos un destino.</b> Puedes combinar varios países: elige un país, agrega sus destinos y repite con el siguiente país. Dejando «Todos los países» el buscador muestra destinos de cualquier país.</div></div>
             <div class="ui-row">
-                <div class="ui-f"><label>País</label><select id="edPais"></select></div>
+                <div class="ui-f"><label>País (para filtrar la búsqueda)</label><select id="edPais"></select></div>
                 <div class="ui-f"><label>Agregar destino</label><input id="edDestino" placeholder="Escribe un destino…"></div>
             </div>
             <div class="ui-chips" id="edDestinos"></div>
@@ -478,9 +478,19 @@ const CX = (() => {
     // ---- destinos ----
     function pintarDestinos() {
         $('#nDest').textContent = estado.destinos.length;
+        // Agrupa por país (conservando el orden de carga); el índice original se mantiene para quitar.
+        const grupos = new Map();
+        estado.destinos.forEach((d, i) => {
+            const k = (d.id_Pais || '').toUpperCase();
+            if (!grupos.has(k)) grupos.set(k, []);
+            grupos.get(k).push({ d, i });
+        });
+        const nombrePais = (k, d) => d.pais || (paises.find(p => (p.valor || '').toUpperCase() === k) || {}).texto || k;
+        const chip = ({ d, i }) => `<span class="ui-chip"><i class="bi bi-geo-alt-fill"></i> ${esc(d.id_Destino)} <small>${esc(d.id_Pais)}</small><button type="button" onclick="CX.quitarDestino(${i})" title="Quitar">✕</button></span>`;
         $('#edDestinos').innerHTML = estado.destinos.length
-            ? estado.destinos.map((d, i) => `<span class="ui-chip"><i class="bi bi-geo-alt-fill"></i> ${esc(d.id_Destino)} <small>${esc(d.id_Pais)}</small><button type="button" onclick="CX.quitarDestino(${i})" title="Quitar">✕</button></span>`).join('')
-            : '<div class="ui-empty" style="width:100%;padding:24px"><p style="margin:0">Aún no hay destinos. Busca uno arriba.</p></div>';
+            ? (grupos.size > 1 ? `<div style="width:100%;font-size:12px;opacity:.7;margin-bottom:4px"><i class="bi bi-globe-americas"></i> Circuito de ${grupos.size} países</div>` : '')
+              + [...grupos].map(([k, items]) => `<div style="width:100%;margin-bottom:8px"><div style="font-size:12px;font-weight:700;margin:0 0 4px">${esc(nombrePais(k, items[0].d))} <span style="opacity:.6;font-weight:600">· ${items.length}</span></div><div style="display:flex;flex-wrap:wrap;gap:6px">${items.map(chip).join('')}</div></div>`).join('')
+            :'<div class="ui-empty" style="width:100%;padding:24px"><p style="margin:0">Aún no hay destinos. Busca uno arriba.</p></div>';
     }
 
     // ---- hoteles ----
@@ -694,7 +704,7 @@ const CX = (() => {
         [paises, regimenes] = await Promise.all([EV.api('/Circuitos/Paises'), EV.api('/Circuitos/Regimenes')]);
         await cargarCategorias();
         $('#fPais').innerHTML += paises.map(p => `<option value="${esc(p.valor)}">${esc(p.texto)}</option>`).join('');
-        $('#edPais').innerHTML = paises.map(p => `<option value="${esc(p.valor)}">${esc(p.texto)}</option>`).join('');
+        $('#edPais').innerHTML = '<option value="">Todos los países</option>' + paises.map(p => `<option value="${esc(p.valor)}">${esc(p.texto)}</option>`).join('');
         $('#dlRegimen').innerHTML = regimenes.map(r => `<option value="${esc(r.texto)}"></option>`).join('');
 
         $('#fQ').addEventListener('input', EV.debounce(cargar, 300));
