@@ -354,6 +354,14 @@ input.ev-cod-mal{border-color:#F04438 !important;background:#FFFBFA !important}i
     const rtVigilar = () => { rtBuscar(document.body); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && rtBuscar(n)))).observe(document.body, { childList: true, subtree: true }); };
     if (document.body) rtVigilar(); else document.addEventListener('DOMContentLoaded', rtVigilar);
 
+    // Un solo cuadro con la misma barra de formato (negrita, viñetas, numeración…): EVCodigo.rt(valor, { attrs, ph, aria }) → HTML.
+    // El <textarea> oculto (con los attrs que se pidan, p. ej. data-k="visitas") guarda el HTML; quien escribe solo ve el texto con su formato.
+    function rt(valor = '', { attrs = '', ph = '', aria = 'Texto' } = {}) {
+        cssDeInfo();
+        return `<div class="ev-rt">${barraRt()}<div class="ev-rt-ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(aria)}" data-ph="${esc(ph)}" spellcheck="true"></div>`
+            + `<textarea data-info="rt" data-ev-rt ${attrs} rows="1" hidden>${esc(valor)}</textarea></div>`;
+    }
+
     const bloqueInfo = raiz => raiz?.matches?.('[data-ev-info]') ? raiz : raiz?.querySelector?.('[data-ev-info]');
     function contarInfo(raiz) {
         const b = bloqueInfo(raiz);
@@ -476,5 +484,5 @@ input.ev-cod-mal{border-color:#F04438 !important;background:#FFFBFA !important}i
         q('nombre').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); crear(); } });
     }
 
-    return { tabsInfo, campo, validar, proveedores, monedas, simbolo, limpiar, nombreProveedor, origen, ORIGEN, info, leerInfo, contarInfo, refrescarInfo, infoContador, abrirConDatos, estados, estadosLista };
+    return { rt, tabsInfo, campo, validar, proveedores, monedas, simbolo, limpiar, nombreProveedor, origen, ORIGEN, info, leerInfo, contarInfo, refrescarInfo, infoContador, abrirConDatos, estados, estadosLista };
 })();

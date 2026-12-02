@@ -52,9 +52,9 @@ namespace EuroVip.Models
         [Required(ErrorMessage = "Cada día necesita un título"), StringLength(200)] public string Titulo { get; set; } = "";
         public string? Descripcion { get; set; }
         public string? Visitas { get; set; }
-        [StringLength(1000)] public string? Regimen { get; set; }
-        [StringLength(1000)] public string? Transporte { get; set; }
-        [StringLength(500)] public string? Tipo_Alojamiento { get; set; }
+        public string? Regimen { get; set; }
+        public string? Transporte { get; set; }
+        public string? Tipo_Alojamiento { get; set; }
         [StringLength(200)] public string? Caratula { get; set; }
     }
 

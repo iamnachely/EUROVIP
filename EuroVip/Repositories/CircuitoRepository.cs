@@ -240,10 +240,10 @@ namespace EuroVip.Repositories
                     dia,
                     titulo = Corta(d.Titulo.Trim(), 200),
                     descripcion = string.IsNullOrWhiteSpace(d.Descripcion) ? "-" : d.Descripcion.Trim(),
-                    visitas = Nulo(d.Visitas),
-                    regimen = Corta(Nulo(d.Regimen), 1000),
-                    transporte = Corta(Nulo(d.Transporte), 1000),
-                    tipo_alojamiento = Corta(Nulo(d.Tipo_Alojamiento), 500),
+                    visitas = EuroVip.Services.InfoCliente.Limpiar(d.Visitas),   // HTML de la barra de formato: saneado (lista blanca)
+                    regimen = EuroVip.Services.InfoCliente.Limpiar(d.Regimen),
+                    transporte = EuroVip.Services.InfoCliente.Limpiar(d.Transporte),
+                    tipo_alojamiento = EuroVip.Services.InfoCliente.Limpiar(d.Tipo_Alojamiento),
                     caratula = Corta(Nulo(d.Caratula), 200)
                 }, tx, commandType: CommandType.StoredProcedure);
             }

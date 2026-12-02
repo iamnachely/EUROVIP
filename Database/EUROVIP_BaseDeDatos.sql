@@ -7589,3 +7589,15 @@ GO
 /* ---------- CAMBIO 144: CIRCUITOS - Visitas, Régimen, Transporte y Alojamiento del día como listas (01/12/2026) ----------
    Se escriben en varias líneas con viñetas. regimen y transporte pasan a varchar(1000), tipo_alojamiento a varchar(500) (solo ampliar)
    y spInsertaCircuitoItinerario acepta esos tamaños. Script para el 10.10.10.29: Database/CIRCUITO_ITINERARIO_LISTAS_01DIC2026.sql */
+
+
+/* ---------- CAMBIO 145: CIRCUITOS - Itinerario por día con formato como «Información para el cliente» (02/12/2026) ----------
+   Visitas, Régimen, Transporte y Alojamiento del día usan el editor con negrita, viñetas y numeración y se guardan como HTML saneado.
+   regimen, transporte y tipo_alojamiento pasan a varchar(max) (solo ampliar) y spInsertaCircuitoItinerario acepta esos tamaños.
+   Script para el 10.10.10.29: Database/CIRCUITO_ITINERARIO_FORMATO_02DIC2026.sql */
+ALTER TABLE Eurovip.circuito_itinerario ALTER COLUMN regimen          varchar(max) NULL;
+GO
+ALTER TABLE Eurovip.circuito_itinerario ALTER COLUMN transporte       varchar(max) NULL;
+GO
+ALTER TABLE Eurovip.circuito_itinerario ALTER COLUMN tipo_alojamiento varchar(max) NULL;
+GO
