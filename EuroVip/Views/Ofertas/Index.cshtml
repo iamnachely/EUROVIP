@@ -603,6 +603,11 @@ const OF = (() => {
             // Información para el cliente: mismos ids de antes (eIncluye…), ahora con barra de formato y en su propio tab
             $('#eInfoCli').innerHTML = EVCodigo.info({ Incluye: nota('Incluye'), No_Incluye: nota('No incluye'), Condiciones: np.c, Documentacion: np.d, Importante: np.i, Oferta_Especial: nota('Oferta') },
                 { plano: true, titulo: '', ids: { Incluye: 'eIncluye', No_Incluye: 'eNoIncluye', Condiciones: 'eCondiciones', Documentacion: 'eDocs', Importante: 'eImportante', Oferta_Especial: 'eOfertaEsp' } });
+            // 04/12/2026 (pedido de la usuaria): la información es por código de carga; si el hotel tiene varias cargas no hay que
+            // copiarla carga por carga. Encendido = lo que se CAMBIE aquí va también a las demás cargas de este hotel (lo no tocado no).
+            $('#eInfoCli').insertAdjacentHTML('afterbegin', `<label class="ui-switch" style="margin:0 0 12px"><input type="checkbox" id="eTextosTodas" checked><span class="tr"></span>
+                <b>Lo que cambies aquí va también a las demás cargas de este hotel</b></label>`);
+            textosAntes = textosEditor();
             (tabInfo ??= EVCodigo.tabsInfo($('#ofEditor .ui-db'), $('#eInfoPane'), { datos: '@(esPaq ? "Datos del paquete" : "Datos de la oferta")' }))?.();
             EVCodigo.monedas($('#eMoneda'), (o.id_Moneda || 'DOP').trim()).catch(() => { });
             EVCodigo.proveedores($('#eProveedor'), (o.id_Proveedor || '').trim(), { vacio: '— Elige el proveedor —' }).catch(() => { });
@@ -620,6 +625,19 @@ const OF = (() => {
             hasta(); precioVivo();
             drawer.abrir();
         } catch (e) { EV.toast(e.message, 'err'); }
+    }
+
+    // 04/12/2026: «Información para el cliente» en todas las cargas del hotel: qué textos cambió la usuaria en esta edición
+    let textosAntes = null;
+    const textosEditor = () => ({ Incluye: $('#eIncluye')?.value ?? '', No_Incluye: $('#eNoIncluye')?.value ?? '', Oferta_Especial: $('#eOfertaEsp')?.value ?? '',
+        Nota: [$('#eCondiciones')?.value ?? '', $('#eDocs')?.value ?? '', $('#eImportante')?.value ?? ''].join('\u0001') });
+    function textosCambiados() {
+        if (!textosAntes) return null;
+        // texto plano antiguo = el mismo HTML que deja el editor al pasar por el cuadro (<p> por línea): eso no es un cambio
+        const norm = v => String(v || '').split('\u0001').map(x => /<\s*\/?\s*[a-zA-Z]/.test(x) ? x.trim()
+            : x.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const p = document.createElement('p'); p.textContent = l; return p.outerHTML; }).join('')).join('\u0001');
+        const ahora = textosEditor(), c = Object.keys(ahora).filter(k => norm(ahora[k]) !== norm(textosAntes[k]));
+        return c.length ? c : null;
     }
 
     function hasta() { const d = $('#eDesde').value, n = parseInt($('#eNoches').value, 10) || 0; $('#eHasta').value = d && n ? EV.fecha(EV.sumarDias(d, n)) : '—'; }
@@ -644,7 +662,9 @@ const OF = (() => {
             // punto 7
             Nombre: $('#eNombre').value.trim() || null, Codigo: $('#eCodigo').value.trim() || null, CodigoInterno: $('#eCodigoInterno').value.trim() || null, Id_Moneda: $('#eMoneda').value || null,
             Id_Proveedor: $('#eProveedor').value || null, Id_Estado: $('#eEstado').value ? +$('#eEstado').value : null, EstadoTodas: $('#eEstadoTodas').checked, CambiarContenedor: true, Id_Contenedor_Inicio: $('#eContenedor').value ? +$('#eContenedor').value : null, CambiarOrigen: true, Id_Pais_Origen: $('#ePaisOrigen').value || null, Origen: $('#eOrigen').value.trim() || null,
-            Textos: { Incluye: $('#eIncluye').value, No_Incluye: $('#eNoIncluye').value, Nota: $('#eCondiciones').value, Documentacion: $('#eDocs').value, Importante: $('#eImportante').value, Oferta_Especial: $('#eOfertaEsp').value }
+            Textos: { Incluye: $('#eIncluye').value, No_Incluye: $('#eNoIncluye').value, Nota: $('#eCondiciones').value, Documentacion: $('#eDocs').value, Importante: $('#eImportante').value, Oferta_Especial: $('#eOfertaEsp').value },
+            // 04/12/2026: textos cambiados que se copian a las demás cargas del hotel (Condiciones, Documentación e Importante van juntos en «Nota»)
+            TextosTodasCampos: $('#eTextosTodas')?.checked ? textosCambiados() : null
         };
         if (dto.Origen && !dto.Id_Pais_Origen) { EV.toast('Elige el país de origen (o borra la ciudad).', 'err'); return; }
         if (dto.CodigoInterno && dto.CodigoInterno !== (actual.codigo_Interno || '') && !(await EVCodigo.validar($('#eCodigoInterno')))) { EV.toast($('#eCodigoInterno').nextElementSibling?.textContent?.trim() || 'Revisa el código interno.', 'err'); return; }

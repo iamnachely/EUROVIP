@@ -14,7 +14,11 @@
     .cx-info-carga > summary .est.si { color: var(--ev-deep); }
     .cx-info-carga > .cuerpo { padding: 0 16px 16px; }
     .cx-info-carga .ev-info.plano > .cab { display: none; }
-    .cx-info-carga .acts { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+    .cx-info-carga .acts { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    .cx-info-carga .acts small { margin-right: auto; }
+    /* 04/12/2026: «lo que escribas en una carga va a todas» */
+    .cx-info-todas { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 12px; border-radius: 16px; border: 1px solid var(--ev-line); background: var(--ev-surface-2, #F4FAF9); font-size: 13px; }
+    .cx-info-todas small { color: var(--ev-muted); font-weight: 600; }
     .cx-cargas small { color: var(--ev-muted); font-weight: 600; flex: 1 1 200px; }
     .cx-modal-fondo { position: fixed; inset: 0; background: rgba(11,18,21,.55); z-index: 2500; display: flex; align-items: flex-start; justify-content: center; padding: 5vh 16px; overflow: auto; }
     .cx-modal { background: var(--ev-surface); border-radius: 22px; width: min(760px, 100%); box-shadow: 0 30px 80px -30px rgba(11,18,21,.5); }
@@ -609,28 +613,76 @@ const CX = (() => {
             return;
         }
         estado._info = true;
-        caja.innerHTML = cargas.map((c, i) => `<details class="cx-info-carga" data-carga-info="${esc(c)}" ${i === 0 ? 'open' : ''}>
+        const varias = cargas.length > 1;
+        // 04/12/2026 (pedido de la usuaria): con varias cargas, lo que se escribe en una se copia solo en todas (un circuito con
+        // 30-40 cargas no se rellena 30-40 veces). Se puede apagar para que una carga tenga textos distintos.
+        caja.innerHTML = (varias ? `<div class="cx-info-todas"><label class="ui-switch"><input type="checkbox" id="edInfoTodas" checked><span class="tr"></span> <b>Misma información en todas las cargas (${cargas.length})</b></label>
+                <small>Lo que escribas en una carga se copia solo en las demás y al guardar se guarda en todas. Apágalo si una carga lleva textos distintos.</small></div>` : '')
+            + cargas.map((c, i) => `<details class="cx-info-carga" data-carga-info="${esc(c)}" ${i === 0 ? 'open' : ''}>
             <summary><i class="bi bi-box-seam"></i> <b>Carga ${esc(c)}</b> <span class="ui-chip ghost">${estado.salidas.filter(x => x.codigo === c).length} salidas</span><span class="est" data-est>Cargando…</span><i class="bi bi-chevron-down"></i></summary>
             <div class="cuerpo"><div data-bloque><div class="ui-skel" style="height:120px"></div></div>
-                <div class="acts"><small style="color:var(--ev-muted);font-weight:600">Vale para todas las salidas de esta carga.</small><button type="button" class="ev-btn sm" data-guardar-info disabled><i class="bi bi-check2-circle"></i> Guardar información</button></div></div></details>`).join('');
+                <div class="acts"><small style="color:var(--ev-muted);font-weight:600">Vale para todas las salidas de esta carga.</small>
+                    ${varias ? `<button type="button" class="ev-btn ghost sm" data-copiar-info disabled title="Pone estos 6 textos en todas las demás cargas (y los guarda)"><i class="bi bi-copy"></i> Copiar a todas las cargas</button>` : ''}
+                    <button type="button" class="ev-btn sm" data-guardar-info disabled><i class="bi bi-check2-circle"></i> Guardar información</button></div></div></details>`).join('');
+        const todas = () => !!$('#edInfoTodas')?.checked;
+        const editados = new Map();   // texto editado (Incluye, Condiciones…) → carga donde se escribió por última vez
+        // texto plano antiguo = el mismo HTML que deja el editor al pasar por el cuadro (<p> por línea): eso no es un cambio
+        const normInfo = v => /<\s*\/?\s*[a-zA-Z]/.test(v || '') ? String(v).trim()
+            : String(v || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const p = document.createElement('p'); p.textContent = l; return p.outerHTML; }).join('');
+        const bloques = () => $$('[data-carga-info]', caja).filter(d => d._listo);
+        const textos = d => { const v = EVCodigo.leerInfo($('[data-bloque]', d)) || {}; return { Codigo: d.dataset.cargaInfo, Incluye: v.Incluye || '', No_Incluye: v.No_Incluye || '', Condiciones: v.Condiciones || '', Documentacion: v.Documentacion || '', Importante: v.Importante || '', Oferta: v.Oferta_Especial || '' }; };
+        // pone un texto (o los 6) de una carga en las demás; solo cambia lo que se ve, se guarda con «Guardar información»
+        const copiar = (origen, campo) => bloques().filter(d => d !== origen).forEach(d => {
+            $$('textarea[data-info]', $('[data-bloque]', origen)).filter(t => !campo || t.dataset.info === campo).forEach(t => {
+                const destino = $(`textarea[data-info="${t.dataset.info}"]`, $('[data-bloque]', d));
+                if (destino && destino.value !== t.value) { destino.value = t.value; destino._antes = t.value; }   // el editor visible se repinta solo
+            });
+            EVCodigo.refrescarInfo($('[data-bloque]', d));
+        });
+        // guarda una carga o, con el interruptor encendido, todas (una a una: el mismo /Circuitos/GuardarTextos de siempre)
+        const guardarCargas = async lista => {
+            let ok = 0; const fallos = [];
+            for (const d of lista) {
+                try { await EV.post('/Circuitos/GuardarTextos', textos(d)); ok++; } catch (e) { fallos.push(`${d.dataset.cargaInfo}: ${e.message}`); }
+            }
+            if (fallos.length) EV.toast(`Guardada en ${ok} de ${lista.length} cargas. No se pudo en ${fallos.join(' · ')}`, 'err');
+            else EV.toast(lista.length > 1 ? `Información guardada en las ${ok} cargas.` : 'Información guardada.');
+        };
         $$('[data-carga-info]', caja).forEach(async d => {
-            const c = d.dataset.cargaInfo, bloque = $('[data-bloque]', d), est = $('[data-est]', d), btn = $('[data-guardar-info]', d);
+            const c = d.dataset.cargaInfo, bloque = $('[data-bloque]', d), est = $('[data-est]', d), btn = $('[data-guardar-info]', d), btnCopiar = $('[data-copiar-info]', d);
             const pintaEst = () => { const n = EVCodigo.contarInfo(bloque); est.textContent = n ? `${n} de 6 con texto` : 'vacío'; est.classList.toggle('si', n > 0); };
             try {
                 const x = await EV.api('/Circuitos/Textos?codigo=' + encodeURIComponent(c));
                 bloque.innerHTML = EVCodigo.info({ ...x, oferta_Especial: x.oferta }, { plano: true, titulo: '' });
-                pintaEst(); btn.disabled = false;
+                pintaEst(); btn.disabled = false; if (btnCopiar) btnCopiar.disabled = false;
+                d._listo = true;
                 bloque.addEventListener('ev:info', pintaEst);
+                // lo que escribe la usuaria (solo eventos de verdad: las copias no disparan «input») va a las demás cargas
+                // (el editor también avisa «input» al salir del cuadro sin cambiar nada: solo cuenta si el texto cambió)
+                $$('textarea[data-info]', bloque).forEach(t => { t._antes = t.value; });
+                bloque.addEventListener('input', e => {
+                    const t = e.target;
+                    if (!todas() || !t.matches?.('textarea[data-info]') || normInfo(t.value) === normInfo(t._antes)) return;
+                    t._antes = t.value;
+                    editados.set(t.dataset.info, d); copiar(d, t.dataset.info);
+                });
             } catch (e) { bloque.innerHTML = `<div class="ui-note err"><i class="bi bi-exclamation-octagon"></i><div>${esc(e.message)}</div></div>`; est.textContent = ''; return; }
             btn.onclick = async () => {
-                const v = EVCodigo.leerInfo(bloque) || {};
-                btn.disabled = true;
+                const lista = todas() ? bloques() : [d];
+                $$('[data-guardar-info]', caja).forEach(b => b.disabled = true);
                 try {
-                    const r = await EV.post('/Circuitos/GuardarTextos', { Codigo: c, Incluye: v.Incluye || '', No_Incluye: v.No_Incluye || '', Condiciones: v.Condiciones || '',
-                        Documentacion: v.Documentacion || '', Importante: v.Importante || '', Oferta: v.Oferta_Especial || '' });
-                    EV.toast(r.mensaje);
-                } catch (e) { EV.toast(e.message, 'err'); }
-                finally { btn.disabled = false; }
+                    if (todas()) editados.forEach((o, campo) => copiar(o, campo));   // solo los textos editados: por si una carga terminó de abrir después
+                    await guardarCargas(lista);
+                } finally { $$('[data-carga-info]', caja).forEach(x => { if (x._listo) $('[data-guardar-info]', x).disabled = false; }); }
+            };
+            if (btnCopiar) btnCopiar.onclick = async () => {
+                const otras = bloques().filter(x => x !== d);
+                if (!otras.length) return;
+                if (!await EV.confirmar({ titulo: '¿Copiar a todas las cargas?', si: 'Sí, copiar y guardar',
+                    texto: `Los 6 textos de la carga <b>${esc(c)}</b> reemplazan los de las otras <b>${otras.length}</b> cargas y se guardan.` })) return;
+                copiar(d);
+                btnCopiar.disabled = true;
+                try { await guardarCargas([d, ...otras]); } finally { btnCopiar.disabled = false; }
             };
         });
     }

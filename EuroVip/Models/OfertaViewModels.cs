@@ -241,6 +241,11 @@ namespace EuroVip.Models
         [StringLength(30)] public string? CodigoInterno { get; set; }
         /// <summary>Textos de la carga (Incluye, No incluye, Condiciones, Oferta): son de toda la carga. null = no se cambian.</summary>
         public CargaTextosDto? Textos { get; set; }
+        /// <summary>
+        /// 04/12/2026: «Información para el cliente» en todas las cargas de este hotel (mismo tipo). Solo se copian los textos que
+        /// cambiaron en esta edición (Incluye, No_Incluye, Nota, Oferta_Especial): lo que nadie tocó se queda como estaba en cada carga.
+        /// </summary>
+        public List<string>? TextosTodasCampos { get; set; }
     }
 
     /// <summary>Los textos de una carga (Eurovip.servicio_descripcion, una fila por código de carga).</summary>

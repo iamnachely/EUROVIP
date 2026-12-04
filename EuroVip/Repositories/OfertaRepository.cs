@@ -318,7 +318,12 @@ namespace EuroVip.Repositories
                     await cn.ExecuteAsync("UPDATE Eurovip.servicio SET codigo_interno = @interno WHERE id_servicio = @id", new { interno, id = d.Id_Servicio }, tx);
             }
             if (d.Textos is not null && !string.IsNullOrWhiteSpace(codigo))
+            {
                 await GuardarTextosAsync(cn, tx, codigo, d.Textos);
+                // 04/12/2026: los textos que cambiaron se ponen también en las demás cargas de este hotel (mismo tipo)
+                if (d.TextosTodasCampos is { Count: > 0 })
+                    await TextosEnCargasDelHotelAsync(cn, tx, actual.Aloj, cab.Tipo, codigo, d.Textos, d.TextosTodasCampos);
+            }
             // CAMBIO 132 «Bloques de hoteles»: las habitaciones se borran y se vuelven a crear; lo VENDIDO se conserva siempre.
             // No se puede quitar una habitación que ya tiene ventas ni dejarle un cupo menor que lo vendido.
             var vendidas = (await cn.QueryAsync<(int Hab, int Vendidas, string? Nombre)>(@"
@@ -395,6 +400,46 @@ namespace EuroVip.Repositories
                     INSERT INTO Eurovip.servicio_descripcion (codigo, id_idioma, nota, incluye, no_incluye, oferta_especial)
                     VALUES (@codigo, 'ES', @nota, @inc, @noinc, @ofe);",
                 new { codigo, inc = N(t.Incluye), noinc = N(t.No_Incluye), nota = EuroVip.Services.InfoCliente.Empacar(t.Nota, t.Documentacion, t.Importante), ofe = N(t.Oferta_Especial) }, tx);
+        }
+
+        /// <summary>
+        /// 04/12/2026: copia a las DEMÁS cargas del mismo hotel y tipo solo los textos indicados (los que cambiaron en la edición).
+        /// Columnas fijas por lista blanca: nada de lo que manda la pantalla llega al SQL como nombre de columna.
+        /// </summary>
+        private static async Task TextosEnCargasDelHotelAsync(SqlConnection cn, SqlTransaction tx, int aloj, string tipo, string codigo, CargaTextosDto t, IEnumerable<string> campos)
+        {
+            static string? N(string? x) => EuroVip.Services.InfoCliente.Limpiar(x);
+            var valores = new Dictionary<string, (string Columna, string? Valor)>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Incluye"] = ("incluye", N(t.Incluye)),
+                ["No_Incluye"] = ("no_incluye", N(t.No_Incluye)),
+                ["Nota"] = ("nota", EuroVip.Services.InfoCliente.Empacar(t.Nota, t.Documentacion, t.Importante)),
+                ["Oferta_Especial"] = ("oferta_especial", N(t.Oferta_Especial)),
+            };
+            var elegidos = campos.Where(valores.ContainsKey).Select(c => valores[c]).DistinctBy(x => x.Columna).ToList();
+            if (elegidos.Count == 0) return;
+            var codigos = (await cn.QueryAsync<string>(@"
+                SELECT DISTINCT LTRIM(RTRIM(s.codigo)) FROM Eurovip.servicio s
+                  JOIN Eurovip.servicio_detalle sd ON sd.id_servicio = s.id_servicio AND sd.secuencia = 1
+                 WHERE sd.id_alojamiento = @aloj AND s.id_idioma = 'ES' AND s.id_tipo_servicio = @tipo
+                   AND s.codigo IS NOT NULL AND LTRIM(RTRIM(s.codigo)) <> '' AND LTRIM(RTRIM(s.codigo)) <> LTRIM(RTRIM(@codigo))",
+                new { aloj, tipo, codigo }, tx)).ToList();
+            if (codigos.Count == 0) return;
+            var p = new DynamicParameters();
+            for (var i = 0; i < elegidos.Count; i++) p.Add("v" + i, elegidos[i].Valor);
+            var set = string.Join(", ", elegidos.Select((x, i) => $"{x.Columna} = @v{i}"));
+            var cols = string.Join(", ", elegidos.Select(x => x.Columna));
+            var vals = string.Join(", ", elegidos.Select((_, i) => "@v" + i));
+            var hayAlgo = vals;   // si todos los copiados están vacíos, en una carga sin fila no se crea nada
+            foreach (var c in codigos)
+            {
+                p.Add("codigo", c);
+                await cn.ExecuteAsync($@"
+                    IF EXISTS (SELECT 1 FROM Eurovip.servicio_descripcion WHERE codigo = @codigo AND id_idioma = 'ES')
+                        UPDATE Eurovip.servicio_descripcion SET {set} WHERE codigo = @codigo AND id_idioma = 'ES';
+                    ELSE IF COALESCE({hayAlgo}, NULL) IS NOT NULL
+                        INSERT INTO Eurovip.servicio_descripcion (codigo, id_idioma, {cols}) VALUES (@codigo, 'ES', {vals});", p, tx);
+            }
         }
 
         public async Task<int> LoteAsync(OfertaLoteDto d)
