@@ -76,6 +76,10 @@ namespace EuroVip.Services
         private static string Precio(int v) => _simbolo + " " + v.ToString("N0", Es);
         [ThreadStatic] private static string? _simboloHilo;
         private static string _simbolo => _simboloHilo ?? "RD$";
+        /// <summary>04/12/2026: precio de una fila con SU moneda (cargas de proveedores con hoteles en US$ y RD$ a la vez).</summary>
+        private static string Precio(FlyerHotel h) => (string.IsNullOrWhiteSpace(h.Moneda) ? _simbolo : Simbolo(h.Moneda)) + " " + h.Precio_Final.ToString("N0", Es);
+        /// <summary>La fila va en la moneda del flyer (las de otra moneda no compiten por el «desde» ni por «MEJOR PRECIO»).</summary>
+        private static bool MonedaDelFlyer(FlyerHotel h) => string.IsNullOrWhiteSpace(h.Moneda) || Simbolo(h.Moneda) == _simbolo;
         private static string Simbolo(string? moneda) => (moneda ?? "").Trim().ToUpperInvariant() switch { "" or "DOP" => "RD$", "USD" => "US$", "EUR" => "€", var m => m };
         private const string Legal = "Precio por persona · sujeto a disponibilidad";
 
@@ -214,7 +218,7 @@ namespace EuroVip.Services
             float tn = 27 * esc, td = 18 * esc, tp = 30 * esc;
             // nombre + detalle centrados en la fila
             float bloque = tn * .72f + td + 10 * esc, base1 = y + (fila - bloque) / 2 + tn * .72f, base2 = base1 + td + 10 * esc;
-            var precio = Precio(h.Precio_Final);
+            var precio = Precio(h);
             using var fp = new SKFont(f.Negrita, tp);
             var wp = fp.MeasureText(precio) + tp * .9f;
             var wl = barato ? Ancho(f.Negrita, "MEJOR PRECIO", 12 * esc, .25f) : 0;
@@ -272,7 +276,7 @@ namespace EuroVip.Services
                 var r = new SKRect(pad, top, W - pad, top + alto);
                 bool b = i == barato;
                 if (b) Rect(c, r, Blanco.WithAlpha(248), 30); else Rect(c, r, Blanco.WithAlpha(34), 30, borde: Blanco.WithAlpha(95));
-                var precio = Precio(h.Precio_Final);
+                var precio = Precio(h);
                 using var fp = new SKFont(f.Titulo, 50);
                 var anchoTxt = r.Width - 64 - fp.MeasureText(precio) - 30;
                 float yn = b ? r.MidY + 6 : r.MidY - 4, yd = yn + 40;
@@ -304,10 +308,21 @@ namespace EuroVip.Services
         }
 
         // ---------------- textos comunes ----------------
-        private static int Minimo(FlyerDestino d) => d.Hoteles.Count == 0 ? 0 : d.Hoteles.Min(h => h.Precio_Final);
+        // 04/12/2026: el «desde» y el «MEJOR PRECIO» se calculan solo con las filas en la moneda del flyer (no se compara RD$ con US$)
+        private static int Minimo(FlyerDestino d)
+        {
+            var hs = d.Hoteles.Where(MonedaDelFlyer).ToList();
+            if (hs.Count == 0) hs = d.Hoteles;
+            return hs.Count == 0 ? 0 : hs.Min(h => h.Precio_Final);
+        }
 
         /// <summary>Índice del hotel más barato de la lista mostrada (el que se resalta).</summary>
-        private static int Barato(List<FlyerHotel> hs) => hs.Count == 0 ? -1 : hs.IndexOf(hs.MinBy(h => h.Precio_Final)!);
+        private static int Barato(List<FlyerHotel> hs)
+        {
+            var mismos = hs.Where(MonedaDelFlyer).ToList();
+            if (mismos.Count == 0) mismos = hs;
+            return mismos.Count == 0 ? -1 : hs.IndexOf(mismos.MinBy(h => h.Precio_Final)!);
+        }
 
         private static string Detalle(FlyerHotel h) =>
             string.Join(" · ", new[] { h.Nombre_Habitacion, h.Regimen }.Where(x => !string.IsNullOrWhiteSpace(x)));

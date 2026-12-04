@@ -193,6 +193,8 @@ namespace EuroVip.Services
         public string? Nombre { get; set; }
         public string? Detalle { get; set; }
         public decimal? Precio { get; set; }
+        /// <summary>04/12/2026: moneda de ESTE producto (null = la del flyer). Una carga puede tener hoteles en US$ y otros en RD$.</summary>
+        public string? Moneda { get; set; }
     }
 
     /// <summary>CAMBIO 141: un comentario de la conversación de una carga.</summary>
@@ -785,7 +787,11 @@ namespace EuroVip.Services
         {
             var productos = await ProductosAsync(c.Modulo, lista ?? Leer(c.Modulo, c.Datos));
             var (_, moneda) = Desde(productos);
-            var top = productos.Where(p => p.Precio is > 0 && p.Moneda == moneda).OrderBy(p => p.Precio).Take(4).ToList();
+            // 04/12/2026: antes solo entraban los de la moneda principal (3 hoteles, uno en RD$ → el flyer salía con 2).
+            // Ahora entran todos (hasta 4): primero los de la moneda principal por precio y luego los de otras monedas; cada fila lleva su moneda.
+            var top = productos.Where(p => p.Precio is > 0)
+                               .OrderBy(p => string.Equals(p.Moneda, moneda, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(p => p.Precio)
+                               .Take(4).ToList();
             if (top.Count == 0) top = productos.Take(4).ToList();
             var (_, plural, _) = ProveedorModulos.Todos[c.Modulo];
             // Foto: el destino que más se repite entre los productos del flyer (si tiene fondo de flyer), si no Punta Cana
@@ -799,7 +805,7 @@ namespace EuroVip.Services
                 Productos = top.Select(p => new FlyerProveedorProducto
                 {
                     Indice = p.Indice, Nombre = p.Nombre, Detalle = string.Join(" · ", new[] { p.Destino, p.Detalle }.Where(x => !string.IsNullOrWhiteSpace(x))),
-                    Precio = Math.Round(p.Precio ?? 0)
+                    Precio = Math.Round(p.Precio ?? 0), Moneda = p.Moneda
                 }).ToList()
             };
         }
@@ -819,7 +825,8 @@ namespace EuroVip.Services
                 Id_Destino = d.Titulo ?? "", Nombre_Destino = d.Titulo ?? "", Moneda = d.Moneda, Gancho = d.Gancho,
                 Hoteles = d.Productos.Take(4).Select((p, k) => new FlyerHotel
                 {
-                    Nombre_Hotel = p.Nombre ?? "", Nombre_Habitacion = p.Detalle ?? "", Precio_Final = (int)Math.Round(p.Precio ?? 0), Posicion = k + 1
+                    Nombre_Hotel = p.Nombre ?? "", Nombre_Habitacion = p.Detalle ?? "", Precio_Final = (int)Math.Round(p.Precio ?? 0), Posicion = k + 1,
+                    Moneda = string.IsNullOrWhiteSpace(p.Moneda) ? d.Moneda : p.Moneda
                 }).ToList()
             };
             return _flyer.GenerarProveedorAsync(datos, d.Foto, codigo, d.Plantilla);

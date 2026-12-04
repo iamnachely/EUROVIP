@@ -38,6 +38,8 @@ namespace EuroVip.Models
         public int Precio_Final { get; set; }
         public int Posicion { get; set; }
         public DateTime? Fecha_Actualizacion { get; set; }
+        /// <summary>04/12/2026: moneda propia de esta fila (cargas de proveedores con hoteles en US$ y RD$). null = la del flyer.</summary>
+        public string? Moneda { get; set; }
     }
 
     public class FlyerDestino

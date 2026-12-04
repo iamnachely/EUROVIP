@@ -236,7 +236,9 @@ namespace EuroVip.Controllers
         /// <summary>El formulario de ese tipo (hotel, destino, aeropuerto, habitacion): los mismos campos de Herramientas.</summary>
         [HttpGet("solicitudes/formulario/{tipo}")]
         public async Task<IActionResult> SolicitudFormulario(string tipo) =>
-            await _sol.FormularioAsync(tipo) is { } f ? Json(f) : NotFound(new { mensaje = "No sé crear eso." });
+            // 04/12/2026: con la clave de Google Maps (GoogleMaps:ApiKey, la misma de Herramientas › Catálogo) para que el proveedor
+            // elija latitud y longitud en el mapa. La clave nunca va escrita en el código; sin ella se escriben a mano.
+            await _sol.FormularioAsync(tipo, HttpContext.RequestServices.GetRequiredService<IConfiguration>()["GoogleMaps:ApiKey"]) is { } f ? Json(f) : NotFound(new { mensaje = "No sé crear eso." });
 
         public sealed class ParecidosSolDto { public string Col { get; set; } = ""; public string Texto { get; set; } = ""; public Dictionary<string, string?> Contexto { get; set; } = new(); }
 

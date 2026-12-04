@@ -134,14 +134,18 @@ namespace EuroVip.Services
         public sealed record CampoForm(string Col, string Etiqueta, string Tipo, int Max, bool Req, string? Ayuda, string? Defecto, string? Lista, bool Mayus);
 
         /// <summary>El formulario de ese tipo (los mismos campos que ve Eurovip en Herramientas) y sus listas.</summary>
-        public async Task<object?> FormularioAsync(string tipo)
+        /// <param name="mapsKey">Clave de Google Maps (GoogleMaps:ApiKey) para el mapa de latitud/longitud; null = se escriben a mano.</param>
+        public async Task<object?> FormularioAsync(string tipo, string? mapsKey = null)
         {
             if (!Tipos.TryGetValue(tipo ?? "", out var t) || HrCatalogos.Buscar(t.Catalogo) is not { } c) return null;
             var campos = c.Campos.Where(Visible).Select(f => new CampoForm(f.Col, f.Etiqueta, f.Tipo, f.Max, f.Req, f.Ayuda, f.Defecto, f.Lista, f.Mayus)).ToList();
             var listas = new Dictionary<string, IEnumerable<Opcion>>();
             foreach (var l in campos.Select(x => x.Lista).Where(x => x is not null && x != "continentes").Distinct())
                 listas[l!] = await _hr.ListaAsync(l!, null);
-            return new { tipo, titulo = t.Titulo, icono = t.Icono, ayuda = t.Ayuda, singular = c.Singular, campos, listas };
+            // mapsKey solo si el formulario tiene latitud/longitud (hotel, destino, aeropuerto)
+            // (el catálogo de alojamientos usa «latitude»/«longitude»; otros, «latitud»/«longitud»)
+            var conMapa = campos.Any(x => x.Col.Equals("latitud", StringComparison.OrdinalIgnoreCase) || x.Col.Equals("latitude", StringComparison.OrdinalIgnoreCase));
+            return new { tipo, titulo = t.Titulo, icono = t.Icono, ayuda = t.Ayuda, singular = c.Singular, campos, listas, mapsKey = conMapa && !string.IsNullOrWhiteSpace(mapsKey) ? mapsKey : null };
         }
 
         /// <summary>Tipos de habitación (Doble, Suite…) que contienen el texto.</summary>
