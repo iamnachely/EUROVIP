@@ -78,14 +78,7 @@ namespace EuroVip.Repositories
                        sal.Ultima AS UltimaSalida,
                        CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.inicio i JOIN Eurovip.servicio_circuito sci ON sci.id_servicio = i.id_servicio
                                               WHERE i.tipo_servicio = 'CIRCUITO' AND ISNULL(i.estado, 1) = 1 AND sci.nombre_circuito = c.nombre_circuito)
-                                 THEN 1 ELSE 0 END AS bit) AS EnHome,
-                       -- 07/12/2026: alguno de sus países ya tiene tarjeta de circuitos visible en la Home. Esa tarjeta abre la
-                       -- pantalla intermedia del país (/circuitos/<país>) con TODOS sus circuitos, sin importar el precio.
-                       CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.inicio i
-                                              WHERE i.tipo_servicio = 'CIRCUITO' AND ISNULL(i.estado, 1) = 1 AND i.id_idioma = c.id_idioma
-                                                AND i.id_paisDestino IN (SELECT cd.id_pais FROM Eurovip.circuito_destino cd
-                                                                          WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = c.id_idioma))
-                                 THEN 1 ELSE 0 END AS bit) AS PaisEnHome
+                                 THEN 1 ELSE 0 END AS bit) AS EnHome
                 FROM Eurovip.circuito c
                 LEFT JOIN Eurovip.proveedor p ON p.id_proveedor = c.id_proveedor
                 OUTER APPLY (

@@ -316,13 +316,6 @@ namespace EuroVip.Repositories
                   AND NOT EXISTS (SELECT 1 FROM Eurovip.inicio i JOIN Eurovip.servicio_circuito x ON x.id_servicio = i.id_servicio
                                   WHERE i.tipo_servicio = 'CIRCUITO' AND ISNULL(i.estado, 1) = 1 AND x.nombre_circuito = c.nombre_circuito)
                 GROUP BY c.nombre_circuito, c.id
-                -- 07/12/2026: con salidas a la venta y su país ya con tarjeta en la Home NO está fuera: esa tarjeta abre la
-                -- pantalla intermedia del país con todos sus circuitos, sin importar el precio.
-                HAVING NOT (MIN(CASE WHEN s.activo = 1 AND sc.desde > CAST(GETDATE() AS date) THEN sc.desde END) IS NOT NULL
-                            AND EXISTS (SELECT 1 FROM Eurovip.inicio i
-                                        WHERE i.tipo_servicio = 'CIRCUITO' AND ISNULL(i.estado, 1) = 1 AND i.id_idioma = @Idioma
-                                          AND i.id_paisDestino IN (SELECT cd.id_pais FROM Eurovip.circuito_destino cd
-                                                                    WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = @Idioma)))
                 UNION ALL
                 SELECT s.id_tipo_servicio, d.destino, NULL,
                        SUM(CASE WHEN s.activo = 1 THEN 1 ELSE 0 END),
@@ -356,9 +349,8 @@ namespace EuroVip.Repositories
                 else if (f.Proxima is null)
                     f.Motivo = $"Sus {que} son de hoy o ya pasaron (la última: {f.Ultima:dd/MM/yyyy}). Solo sale en la Home lo que tiene {que} desde mañana ({manana}).";
                 else
-                    f.Motivo = f.Tipo == "CIRCUITO"
-                        ? $"Tiene salidas a la venta (la próxima: {f.Proxima:dd/MM/yyyy}), pero su país aún no tiene tarjeta en la Home. Pulsa \"Traer ofertas a la Home\": se crea la tarjeta del país y desde ella se ven todos sus circuitos, sin importar el precio."
-                        : $"Tiene {que} a la venta (la próxima: {f.Proxima:dd/MM/yyyy}), pero en la Home va solo lo más barato de cada destino. Si no aparece, pulsa \"Traer ofertas a la Home\".";
+                    f.Motivo = $"Tiene {que} a la venta (la próxima: {f.Proxima:dd/MM/yyyy}), pero en la Home va solo lo más barato de cada " +
+                               (f.Tipo == "CIRCUITO" ? "país" : "destino") + ". Si no aparece, pulsa \"Traer ofertas a la Home\".";
                 if (f.Proxima is null)
                     (f.Accion, f.Url) = f.Tipo == "CIRCUITO"
                         ? ("Cargar salidas", "/CargaCircuitos/Express?circuito=" + Uri.EscapeDataString(f.Codigo ?? f.Nombre))
