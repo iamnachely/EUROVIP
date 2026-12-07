@@ -24,6 +24,8 @@ namespace EuroVip.Models
         public DateTime? UltimaSalida { get; set; }
         /// <summary>true si una tarjeta visible de la Home de la web es de este circuito.</summary>
         public bool EnHome { get; set; }
+        /// <summary>07/12/2026: alguno de sus países tiene tarjeta de circuitos en la Home; al pulsarla se ven todos los circuitos del país.</summary>
+        public bool PaisEnHome { get; set; }
         public decimal? PrecioDesde { get; set; }
         public short? Peso { get; set; }
         public decimal? Precio_Proveedor { get; set; }

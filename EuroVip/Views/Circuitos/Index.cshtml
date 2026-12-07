@@ -421,7 +421,9 @@ const CX = (() => {
                 : `sus salidas son de hoy o ya pasaron (la última: ${EV.fecha(String(c.ultimaSalida).slice(0, 10))})`;
             return `<div class="cx-home mal"><i class="bi bi-exclamation-triangle-fill"></i><span><b>No sale en la Home:</b> ${por}. Carga salidas desde mañana.</span></div>`;
         }
-        return '<div class="cx-home info"><i class="bi bi-info-circle-fill"></i><span><b>Aún no está en la Home.</b> En la Home va el circuito más barato de cada país; pulsa "Traer ofertas a la Home" en Home de la web.</span></div>';
+        // 07/12/2026: la tarjeta del país abre la pantalla intermedia con TODOS sus circuitos, sin importar el precio.
+        if (c.paisEnHome) return '<div class="cx-home ok"><i class="bi bi-check-circle-fill"></i><span><b>Sale en la web</b> dentro de su país: al pulsar la tarjeta del país en la Home se ven todos sus circuitos, sin importar el precio.</span></div>';
+        return '<div class="cx-home info"><i class="bi bi-info-circle-fill"></i><span><b>Su país aún no tiene tarjeta en la Home.</b> Pulsa "Traer ofertas a la Home" en Home de la web: se crea la tarjeta del país y desde ella se ven todos sus circuitos.</span></div>';
     }
 
     // ======================= EDITOR =======================
