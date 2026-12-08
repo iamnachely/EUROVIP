@@ -401,7 +401,7 @@ const EX = (() => {
             ? `<div class="ui-table-wrap"><table class="ui-table ex-tabla"><thead><tr><th></th><th>Excursión</th><th class="num">${st.tipo === 'parques' ? 'Tarifas' : 'Precio'}</th><th>Cancelable</th><th style="width:150px"></th></tr></thead><tbody>
                 ${lista.map(x => `<tr data-id="${x.id_Excursion}" data-accion="ver">
                     <td class="img">${x.imagen ? `<img src="${esc(x.imagen)}" alt="" loading="lazy">` : '<span></span>'}</td>
-                    <td>${EVPrioridad.estrella(x.peso)} <b>${esc(x.nombre)}</b>${x.codigo ? ` <span class="ex-chip" title="Código interno"><i class="bi bi-upc"></i> ${esc(x.codigo)}</span>` : ''}${x.proveedor ? ` <span class="ex-chip"><i class="bi bi-building"></i> ${esc(x.proveedor)}</span>` : ''}${!x.imagen ? ' <span class="ex-chip av">Sin foto</span>' : ''}${sinTexto(x.descripcion) ? ' <span class="ex-chip av">Sin descripción</span>' : ''}</td>
+                    <td>${EV.codigoInterno(x.codigo, true)}${EVPrioridad.estrella(x.peso)} <b>${esc(x.nombre)}</b>${x.proveedor ? ` <span class="ex-chip"><i class="bi bi-building"></i> ${esc(x.proveedor)}</span>` : ''}${!x.imagen ? ' <span class="ex-chip av">Sin foto</span>' : ''}${sinTexto(x.descripcion) ? ' <span class="ex-chip av">Sin descripción</span>' : ''}</td>
                     <td class="num">${x.es_Parque ? `<b>${precio(x.precio, x.id_Moneda)}</b> <small>extranjero</small><br><b>${precio(x.precio_Local, x.id_Moneda)}</b> <small>local</small>` : `<b>${precio(x.precio, x.id_Moneda)}</b>`}${x.precio_Proveedor ? '<br>' + EVPrioridad.proveedor(x.precio, x.precio_Proveedor) : ''}</td>
                     <td>${x.cancelable ? '<span class="ex-chip ok">Sí</span>' : '<span class="ex-chip no">No</span>'}</td>
                     <td style="text-align:right;white-space:nowrap">${acciones(x)}</td></tr>`).join('')}
@@ -411,12 +411,12 @@ const EX = (() => {
                     ${x.imagen ? `<img src="${esc(x.imagen)}" alt="Foto de ${esc(x.nombre)}" loading="lazy">` : '<span class="sin"><span><i class="bi bi-image"></i>Sin foto<br><small>Arrastra una aquí</small></span></span>'}
                     <span class="ex-precio">${x.es_Parque ? `Extranjero ${precio(x.precio, x.id_Moneda)}<small>Local ${precio(x.precio_Local, x.id_Moneda)}</small>` : precio(x.precio, x.id_Moneda)}</span>${x.peso ? `<span style="position:absolute;left:10px;top:10px;z-index:2">${EVPrioridad.estrella(x.peso, true)}</span>` : ''}</div>
                 <div class="ex-cuerpo">
+                    ${EV.codigoInterno(x.codigo)}
                     <h3>${esc(x.nombre)}</h3>
                     ${x.precio_Proveedor ? `<div>${EVPrioridad.proveedor(x.precio, x.precio_Proveedor)}</div>` : ''}
                     <div class="ex-chips">
                         ${x.es_Parque ? '<span class="ex-chip parque"><i class="bi bi-ticket-perforated"></i> Parque</span>' : ''}
                         ${x.cancelable ? '<span class="ex-chip ok"><i class="bi bi-check2"></i> Cancelable</span>' : '<span class="ex-chip no"><i class="bi bi-x"></i> No cancelable</span>'}
-                        ${x.codigo ? `<span class="ex-chip" title="Código interno"><i class="bi bi-upc"></i> ${esc(x.codigo)}</span>` : ''}
                         ${x.proveedor ? `<span class="ex-chip" title="Proveedor"><i class="bi bi-building"></i> ${esc(x.proveedor)}</span>` : ''}
                         ${sinTexto(x.descripcion) ? '<span class="ex-chip av">Sin descripción</span>' : ''}</div>
                     ${sinTexto(x.descripcion) ? '' : `<div class="ex-desc">${esc(String(x.descripcion).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())}</div>`}
@@ -476,7 +476,6 @@ const EX = (() => {
                        <span class="ex-chip" style="font-size:14px">Extranjero&nbsp;<b>${precio(x.precio, x.id_Moneda)}</b></span>
                        <span class="ex-chip" style="font-size:14px">Local&nbsp;<b>${precio(x.precio_Local, x.id_Moneda)}</b>&nbsp;por persona</span>`
                     : `<span class="ex-chip" style="font-size:14px"><b>${precio(x.precio, x.id_Moneda)}</b>&nbsp;por persona</span>`}
-                ${x.codigo ? `<span class="ex-chip" title="Código interno"><i class="bi bi-upc"></i> ${esc(x.codigo)}</span>` : ''}
                 ${x.proveedor ? `<span class="ex-chip"><i class="bi bi-building"></i> ${esc(x.proveedor)}</span>` : ''}
                 ${x.cancelable ? '<span class="ex-chip ok">Se puede cancelar</span>' : '<span class="ex-chip no">No se puede cancelar</span>'}</div>
             <div class="ex-prev-desc" style="max-height:none">${sinTexto(x.descripcion) ? '<span style="color:var(--ev-muted)">Esta excursión no tiene descripción todavía.</span>' : limpiarHtml(x.descripcion)}</div>`;

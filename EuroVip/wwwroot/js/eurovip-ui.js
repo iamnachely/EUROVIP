@@ -28,6 +28,10 @@
     EV.fechaCorta = d => new Date(typeof d === 'string' && d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short' });
     EV.sumarDias = (d, n) => { const x = new Date(typeof d === 'string' ? d + 'T00:00:00' : d); x.setDate(x.getDate() + n); return EV.iso(x); };
     EV.hoy = () => EV.iso(new Date());
+    // Código interno bien visible (rojo y grande) arriba de cada carga: Hoteles, Ofertas, Paquetes, Circuitos, Excursiones, Traslados, Cruceros.
+    EV.codigoInterno = (c, chico) => c
+        ? `<div class="ev-codint${chico ? ' chico' : ''}" title="Código interno"><i class="bi bi-upc-scan"></i> Código interno: <b>${EV.esc(c)}</b></div>`
+        : `<div class="ev-codint vacio${chico ? ' chico' : ''}" title="Esta carga no tiene código interno"><i class="bi bi-upc"></i> Sin código interno</div>`;
     EV.iniciales = t => (t || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
     EV.esUrl = s => /^https?:\/\//i.test(s || '');
 

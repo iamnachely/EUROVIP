@@ -545,6 +545,7 @@
         return `<article class="cz-card ${c.activo ? '' : 'off'} ${c.peso ? 'ev-con-prioridad' : ''}" data-id="${c.id_Crucero}">
             <div class="foto" data-accion="ver">${c.imagen ? `<img src="${esc(c.imagen)}" alt="" loading="lazy">` : '<span class="sin"><i class="bi bi-water"></i>Sin foto</span>'}</div>
             <div style="min-width:0">
+                ${EV.codigoInterno(c.codigo_Interno)}
                 <h3>${c.peso ? EVPrioridad.estrella(c.peso, true) + ' ' : ''}${esc(c.titulo)}</h3>
                 <dl class="cz-dl">
                     <dt>Fecha</dt><dd>${c.proxima_Salida ? fechaTxt(c.proxima_Salida) + (c.salidas_Futuras > 1 ? ` <small style="color:var(--ev-muted)">(+${c.salidas_Futuras - 1} fechas)</small>` : '') : '<span style="color:#B54708">Sin fechas a la venta</span>'}</dd>
@@ -561,7 +562,6 @@
                 <div class="chips">${c.activo ? '<span class="cz-chip ok"><i class="bi bi-broadcast"></i> En la web</span>' : '<span class="cz-chip av">Desactivado</span>'}
                     ${c.categorias ? `<span class="cz-chip"><i class="bi bi-tags"></i> ${esc(c.categorias)}</span>` : '<span class="cz-chip av">Sin categoría</span>'}
                     ${c.pdfs ? `<span class="cz-chip" title="Archivos PDF del crucero"><i class="bi bi-file-earmark-pdf" style="color:#B42318"></i> ${c.pdfs} PDF</span>` : ''}
-                    ${c.codigo_Interno ? `<span class="cz-chip" title="Código interno"><i class="bi bi-upc"></i> ${esc(c.codigo_Interno)}</span>` : ''}
                     ${c.proveedor ? `<span class="cz-chip" title="Proveedor"><i class="bi bi-shop"></i> ${esc(c.proveedor)}</span>` : ''}
                     <span class="cz-chip">n.º ${c.id_Crucero}${c.codigo ? ' · ' + esc(c.codigo) : ''}</span></div>
                 <div class="acc">

@@ -7,6 +7,8 @@ namespace EuroVip.Models
     /// <summary>Tarjeta de la lista de circuitos.</summary>
     public class CircuitoResumen
     {
+        /// <summary>Código interno de las cargas del circuito (servicio.codigo_interno); si hay varios, separados por « · ».</summary>
+        public string? Codigo_Interno { get; set; }
         public string Codigo { get; set; } = "";
         public string Nombre { get; set; } = "";
         public short Noches { get; set; }

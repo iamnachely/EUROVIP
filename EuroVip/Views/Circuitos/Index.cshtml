@@ -391,8 +391,9 @@ const CX = (() => {
                     ${c.precioDesde != null ? `<div class="cx-precio"><small>desde</small>${EV.dinero(c.precioDesde)}</div>` : ''}
                 </div>
                 <div class="cx-body">
+                    ${EV.codigoInterno(c.codigo_Interno)}
                     <h3>${esc(c.nombre)}</h3>
-                    <span class="cod"><span title="Código interno"><i class="bi bi-upc"></i> ${esc(c.codigo)}</span> · <span title="Proveedor"><i class="bi bi-briefcase"></i> ${esc(c.proveedor || c.id_Proveedor)}</span></span>
+                    <span class="cod"><span title="Identificador del circuito en el catálogo"><i class="bi bi-tag"></i> ${esc(c.codigo)}</span> · <span title="Proveedor"><i class="bi bi-briefcase"></i> ${esc(c.proveedor || c.id_Proveedor)}</span></span>
                     <span class="cx-dest"><i class="bi bi-geo-alt"></i> ${esc(c.destinos || 'Sin destinos')}</span>
                     ${c.precio_Proveedor ? `<span>${EVPrioridad.proveedor(c.precioDesde, c.precio_Proveedor)}</span>` : ''}
                     <div class="cx-stats">

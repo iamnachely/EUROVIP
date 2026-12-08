@@ -1219,6 +1219,7 @@ const HX = (() => {
                     ${h.precioWeb != null ? `<div class="hx-price"><small>desde</small>${fmt(h.precioWeb)} ${simbolo(h.id_Moneda)}</div>` : ''}
                 </div>
                 <div class="hx-body">
+                    ${EV.codigoInterno(h.codigo)}
                     <h3>${esc(h.id_Destino)}</h3>
                     <span class="hx-reg" title="${esc(h.descripcion)}">${esc(h.descripcion)}</span>
                     ${h.precio_Proveedor ? `<div>${EVPrioridad.proveedor(h.precioWeb, h.precio_Proveedor)}</div>` : ''}
@@ -1227,7 +1228,6 @@ const HX = (() => {
                         <span><i class="bi bi-airplane"></i> ${esc(h.origen)} → ${esc(h.id_PaisDestino)}</span>
                         ${h.contenedor ? `<span><i class="bi bi-grid"></i> ${esc(h.contenedor)}${h.posicion_Destino != null ? ' · #' + h.posicion_Destino : ''}</span>` : ''}
                         ${h.nombre_Campanya ? `<span><i class="bi bi-megaphone"></i> ${esc(h.nombre_Campanya)}</span>` : ''}
-                        ${h.codigo ? `<span title="Código interno"><i class="bi bi-upc"></i> ${esc(h.codigo)}</span>` : ''}
                         ${h.proveedor ? `<span title="Proveedor"><i class="bi bi-briefcase"></i> ${esc(h.proveedor)}</span>` : ''}
                     </div>
                     ${estadoHome(h)}

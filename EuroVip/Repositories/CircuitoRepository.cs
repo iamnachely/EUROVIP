@@ -70,6 +70,8 @@ namespace EuroVip.Repositories
             return await cn.QueryAsync<CircuitoResumen>(@"
                 SELECT c.id AS Codigo, c.nombre_circuito AS Nombre, c.noches AS Noches, c.id_proveedor AS Id_Proveedor,
                        p.nombre AS Proveedor, c.caratula AS Caratula, c.peso AS Peso, c.precio_proveedor AS Precio_Proveedor,
+                       (SELECT STRING_AGG(x.codigo_interno, ' · ') FROM (SELECT DISTINCT s.codigo_interno FROM Eurovip.servicio_circuito sc JOIN Eurovip.servicio s ON s.id_servicio = sc.id_servicio
+                                                                         WHERE sc.nombre_circuito = c.nombre_circuito AND ISNULL(s.codigo_interno, '') <> '') x) AS Codigo_Interno,
                        (SELECT STRING_AGG(cd.id_destino, ' · ') FROM Eurovip.circuito_destino cd WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = c.id_idioma) AS Destinos,
                        (SELECT STRING_AGG(x.id_pais, ',') FROM (SELECT DISTINCT cd.id_pais FROM Eurovip.circuito_destino cd WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = c.id_idioma) x) AS Paises,
                        (SELECT COUNT(*) FROM Eurovip.servicio_circuito_alojamiento h WHERE h.nombre_circuito = c.nombre_circuito AND h.id_idioma = c.id_idioma) AS Hoteles,
