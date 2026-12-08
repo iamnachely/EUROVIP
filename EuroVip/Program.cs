@@ -108,6 +108,7 @@ var mvc = builder.Services.AddControllersWithViews(o =>
     o.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
     o.Filters.Add<EuroVip.Helpers.AccesoModuloFilter>();
     o.Filters.Add<EuroVip.Helpers.SinErrorFilter>();   // nunca la página de error al guardar/cargar: mensaje claro para corregir
+    o.Filters.Add<EuroVip.Helpers.AntiforgeryJsonFilter>();   // 08/12/2026: llave de seguridad vencida → JSON claro y EV.api la renueva y repite
 });
 if (builder.Environment.IsDevelopment())
     mvc.AddRazorRuntimeCompilation();

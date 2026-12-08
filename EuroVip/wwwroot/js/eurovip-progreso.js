@@ -89,7 +89,15 @@
     }
 
     const idNuevo = () => (window.crypto?.randomUUID?.() || (Date.now().toString(36) + Math.random().toString(36).slice(2))).replace(/[^a-zA-Z0-9-]/g, '');
-    const token = () => document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    const token = () => window.EV?.token?.() || document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    // 08/12/2026: si la llave de seguridad de la página venció, se renueva y se repite el envío UNA vez (Helpers/AntiforgeryJsonFilter).
+    async function fetchLlave(url, init) {
+        const r = await fetch(url, init);
+        if (r.status !== 400 || !window.EV?.renovarLlave) return r;
+        let d = null; try { d = await r.clone().json(); } catch { }
+        if (!d?.llaveVencida || !(await EV.renovarLlave())) return r;
+        return fetch(url, { ...init, headers: { ...init.headers, 'RequestVerificationToken': token() } });
+    }
     const espera = ms => new Promise(r => setTimeout(r, ms));
 
     /** POST con progreso reportado por el servidor. Devuelve la respuesta JSON (o lanza Error con .data y .status). */
@@ -111,7 +119,7 @@
             }
         })();
         try {
-            const r = await fetch(url, {
+            const r = await fetchLlave(url, {
                 method: 'POST', body: JSON.stringify(body ?? {}),
                 headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token(), 'X-Progreso': id }
             });
@@ -141,7 +149,7 @@
         try {
             let aceptado = false, errorEnvio = null;
             try {
-                const r = await fetch(url, {
+                const r = await fetchLlave(url, {
                     method: 'POST', body: JSON.stringify(body ?? {}),
                     headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token(), 'X-Progreso': id, 'X-Segundo-Plano': '1' }
                 });

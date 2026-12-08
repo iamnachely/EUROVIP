@@ -35,7 +35,17 @@
     EV.iniciales = t => (t || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
     EV.esUrl = s => /^https?:\/\//i.test(s || '');
 
-    EV.token = () => $('input[name="__RequestVerificationToken"]')?.value || '';
+    EV.token = () => EV._llave || $('input[name="__RequestVerificationToken"]')?.value || '';
+    // 08/12/2026: pide una llave de seguridad nueva (cuando el servidor responde «llaveVencida»). true si se renovó.
+    EV.renovarLlave = async () => {
+        try {
+            const k = await fetch('/Seguridad/Llave', { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(x => x.json());
+            if (!k?.token) return false;
+            EV._llave = k.token;
+            document.querySelectorAll('input[name="__RequestVerificationToken"]').forEach(i => i.value = k.token);
+            return true;
+        } catch { return false; }
+    };
 
     // ---------------- personajes (wwwroot/img/ava) y estilos de los modales amables ----------------
     // Cada modal lleva un personaje según lo que pasa: confirmar = lista, borrar/error = duda, éxito = equipo,
@@ -178,7 +188,7 @@
         };
         let r, data = null;
         try {
-            const { silencioso, sinAlerta, espera: _e, ...fetchOpts } = opts;
+            const { silencioso, sinAlerta, espera: _e, _llave, ...fetchOpts } = opts;
             r = await fetch(url, {
                 ...fetchOpts,
                 headers: { ...(esForm ? {} : { 'Content-Type': 'application/json' }), 'RequestVerificationToken': EV.token(), ...(opts.headers || {}) }
@@ -197,6 +207,11 @@
             const msg = 'No pudimos hablar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
             if (accion && !opts.sinAlerta) { ultimoError = { msg, t: Date.now() }; EV.alerta({ tipo: 'error', titulo: 'Se cortó la conexión', texto: EV.esc(msg) }); }
             throw Object.assign(new Error(msg), { status: 0 });
+        }
+        // 08/12/2026: la llave de seguridad de la página venció (rato abierta, nuevo inicio de sesión o versión nueva):
+        // se pide una nueva y se repite el envío UNA vez, sin perder lo escrito (Helpers/AntiforgeryJsonFilter).
+        if (r.status === 400 && data?.llaveVencida && !opts._llave) {
+            if (await EV.renovarLlave()) { await cerrarEspera(); return EV.api(url, { ...opts, _llave: true }); }
         }
         await cerrarEspera();
         if (!r.ok) {
