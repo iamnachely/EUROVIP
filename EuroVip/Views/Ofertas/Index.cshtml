@@ -383,7 +383,7 @@ const OF = (() => {
                 <div class="ft">${EV.esUrl(h.caratula) ? `<img src="${esc(h.caratula)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${esc(EV.iniciales(h.hotel))}
                     ${h.peso ? `<span class="es">${EVPrioridad.estrella(h.peso, true)}</span>` : ''}
                     <span class="pr"><small>desde</small>${EV.dinero(h.precioDesde, h.id_Moneda)}</span></div>
-                <div class="bd"><h3>${esc(h.hotel)}</h3>
+                <div class="bd">${EV.codigoInterno(h.codigo_Interno ? h.codigo_Interno + (h.codigos_Internos > 1 ? ` y ${h.codigos_Internos - 1} más` : '') : null, true)}<h3>${esc(h.hotel)}</h3>
                     <div class="meta">${h.estados > 1 ? chipEstado('Varios estados') : chipEstado(h.estado_Oferta)}<span><i class="bi bi-geo-alt-fill"></i> ${esc(h.destino || '—')}</span><span>${h.ofertas} ${OF1}${h.ofertas === 1 ? '' : 's'}</span>
                         ${h.activas < h.ofertas ? `<span>${h.ofertas - h.activas} inactiva${h.ofertas - h.activas === 1 ? '' : 's'}</span>` : ''}${h.conVuelo ? '<span><i class="bi bi-airplane"></i> con vuelo</span>' : ''}${h.regimenes ? `<span>${esc(h.regimenes)}</span>` : ''}</div>
                     <div class="of-meses" aria-label="Meses con salidas">${meses(h)}</div>

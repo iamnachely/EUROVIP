@@ -590,7 +590,7 @@ const CX = (() => {
             ${cargas.map(c => `<button type="button" class="ev-btn ghost sm" onclick="CX.textos('${esc(c)}')"><i class="bi bi-pencil-square"></i> Carga ${esc(c)} <span class="ui-chip ghost">${estado.salidas.filter(x => x.codigo === c).length} salidas</span></button>`).join('')}</div>
             <div class="ui-table-wrap"><table class="ui-table"><thead><tr><th>#</th><th>Salida</th><th>Regreso</th><th>Campaña</th><th>Categoría</th><th>Origen</th><th>Vuelo</th><th class="num">Precio web</th><th>Activa</th><th></th></tr></thead><tbody>
             ${estado.salidas.map(s => `<tr>
-                <td>${s.id_Servicio}</td><td><b>${EV.fecha(s.desde)}</b></td><td>${EV.fecha(s.hasta)}</td><td>${esc(s.campanya || '#' + s.id_Campanya)}</td>
+                <td>${s.id_Servicio}${EV.codigoInterno(s.codigo_Interno, true)}</td><td><b>${EV.fecha(s.desde)}</b></td><td>${EV.fecha(s.hasta)}</td><td>${esc(s.campanya || '#' + s.id_Campanya)}</td>
                 <td>${esc(s.categoria || '')}</td><td>${esc(s.origen || '—')}</td><td>${s.vuelos ? `<span class="ui-chip dark">${s.vuelos} vuelos</span>` : '<span class="ui-chip ghost">Sin vuelo</span>'}</td>
                 <td class="num">${EV.dinero(s.precioWeb, s.id_Moneda)}</td>
                 <td><label class="ui-switch"><input type="checkbox" ${s.activo ? 'checked' : ''} onchange="CX.estadoSalida(${s.id_Servicio}, this)"><span class="tr"></span></label></td>

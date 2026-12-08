@@ -1250,7 +1250,7 @@ const HX = (() => {
             <tbody>${items.map((h, n) => `
                 <tr style="--n:${n}">
                     <td>${h.imagen ? `<img class="hx-thumb" src="${esc(h.imagen)}" alt="" data-ini="${esc(iniciales(h.id_Destino))}" loading="lazy" onerror="HX._sinMini(this)">` : `<div class="hx-thumb">${esc(iniciales(h.id_Destino))}</div>`}</td>
-                    <td><div class="hx-name">${EVPrioridad.estrella(h.peso)} ${esc(h.id_Destino)}</div><small style="color:var(--ev-muted)">${h.caratulaDestino && !esUrl(h.caratulaDestino) ? esc(h.caratulaDestino) + ' · ' : ''}#${h.id_Servicio}${h.nombre_Campanya ? ' · ' + esc(h.nombre_Campanya) : ''}</small></td>
+                    <td>${EV.codigoInterno(h.codigo, true)}<div class="hx-name">${EVPrioridad.estrella(h.peso)} ${esc(h.id_Destino)}</div><small style="color:var(--ev-muted)">${h.caratulaDestino && !esUrl(h.caratulaDestino) ? esc(h.caratulaDestino) + ' · ' : ''}#${h.id_Servicio}${h.nombre_Campanya ? ' · ' + esc(h.nombre_Campanya) : ''}</small></td>
                     <td><span class="hx-reg">${esc(h.descripcion)}</span></td>
                     <td><b>${h.precioWeb != null ? fmt(h.precioWeb) + ' ' + simbolo(h.id_Moneda) : '—'}</b>${h.precio_Proveedor ? '<br>' + EVPrioridad.proveedor(h.precioWeb, h.precio_Proveedor) : ''}</td>
                     <td>${esc(h.origen)} → ${esc(h.id_PaisDestino)}</td>

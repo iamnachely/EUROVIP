@@ -87,6 +87,8 @@ namespace EuroVip.Models
     /// <summary>Vista «Por hotel» de /Ofertas: resumen de las ofertas de un hotel (con los filtros de la lista).</summary>
     public class OfertaHotel
     {
+        public string? Codigo_Interno { get; set; }   // código interno de sus cargas (si hay varios, Codigos_Internos > 1)
+        public int Codigos_Internos { get; set; }
         // Estado (CAMBIO 131): si todas las fechas tienen el mismo, Id_Estado/Estado_Oferta; Estados = cuántos distintos
         public int Estados { get; set; }
         public int? Id_Estado { get; set; }

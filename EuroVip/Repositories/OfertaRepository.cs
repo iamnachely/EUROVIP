@@ -164,7 +164,8 @@ namespace EuroVip.Repositories
                        MAX(s.id_moneda) AS Id_Moneda, MIN(s.peso) AS Peso,
                        COUNT(DISTINCT ISNULL(s.id_estado_oferta, 0)) AS Estados, MAX(s.id_estado_oferta) AS Id_Estado, MAX(eo.nombre) AS Estado_Oferta,
                        SUM(CASE WHEN s.id_estado_oferta IS NULL THEN 1 ELSE 0 END) AS SinEstado,
-                       STRING_AGG(CAST(sd.id_regimen AS varchar(max)), ',') AS Regimenes
+                       STRING_AGG(CAST(sd.id_regimen AS varchar(max)), ',') AS Regimenes,
+                       MAX(NULLIF(s.codigo_interno, '')) AS Codigo_Interno, COUNT(DISTINCT NULLIF(s.codigo_interno, '')) AS Codigos_Internos
                 {Base} {filtro}
                 GROUP BY a.id_alojamiento ORDER BY {orden}", p);
         }

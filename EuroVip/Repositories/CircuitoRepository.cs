@@ -129,7 +129,7 @@ namespace EuroVip.Repositories
                 FROM Eurovip.circuito_itinerario WHERE nombre_circuito = @nombre AND id_idioma = @Idioma ORDER BY dia;
 
                 SELECT s.id_servicio AS Id_Servicio, sc.desde AS Desde, sc.hasta AS Hasta, s.id_campanya AS Id_Campanya, ca.nombre AS Campanya,
-                       s.id_moneda AS Id_Moneda, s.codigo AS Codigo, s.categoria_circuito AS Categoria,
+                       s.id_moneda AS Id_Moneda, s.codigo AS Codigo, s.codigo_interno AS Codigo_Interno, s.categoria_circuito AS Categoria,
                        COALESCE(v.origen, sc.origen) AS Origen, s.precio_base AS Precio_Base, s.descuento AS Descuento,
                        Eurovip.fnPrecioWeb(s.id_servicio) AS PrecioWeb,
                        (SELECT COUNT(*) FROM Eurovip.servicio_itinerario x WHERE x.id_servicio = s.id_servicio) AS Vuelos,

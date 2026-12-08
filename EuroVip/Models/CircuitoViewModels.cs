@@ -100,6 +100,7 @@ namespace EuroVip.Models
 
     public class CircuitoSalida
     {
+        public string? Codigo_Interno { get; set; }
         public int Id_Servicio { get; set; }
         public DateTime Desde { get; set; }
         public DateTime Hasta { get; set; }
