@@ -68,6 +68,9 @@ namespace EuroVip.Services
             if (ArchivoExcursion(dto.Nombre) == "") return ("Nombre", "El nombre tiene que llevar letras o números.");
             if (await _excursiones.RepetidaAsync(dto.Nombre, dto.Id_Destino, dto.Id_Excursion) is int otra)
                 return ("Nombre", $"Ya existe la excursión «{dto.Nombre}» en {dto.Id_Destino} (n.º {otra}). No se puede repetir.");
+            // CAMBIO 148: un parque lleva las dos tarifas (Precio = extranjero)
+            if (dto.Es_Parque == true && !(dto.Precio_Local > 0)) return ("Precio_Local", "Escribe la tarifa local (residentes en RD).");
+            if (dto.Es_Parque == false) dto.Precio_Local = null;
             return null;
         }
 
@@ -75,8 +78,13 @@ namespace EuroVip.Services
         public async Task<MinimoFallo?> MinimoExcursionAsync(ExcursionGuardarDto dto)
         {
             using var cn = _aud.Conexion();
-            return await PreciosMinimos.ObtenerAsync(cn, PreciosMinimos.Excursiones) is decimal min && PreciosMinimos.Bajo(min, dto.Precio)
-                ? new MinimoFallo(PreciosMinimos.Excursiones, min, new() { (dto.Nombre, dto.Precio!.Value) }, nameof(dto.Precio)) : null;
+            if (await PreciosMinimos.ObtenerAsync(cn, PreciosMinimos.Excursiones) is not decimal min) return null;
+            if (PreciosMinimos.Bajo(min, dto.Precio))
+                return new MinimoFallo(PreciosMinimos.Excursiones, min, new() { (dto.Nombre, dto.Precio!.Value) }, nameof(dto.Precio));
+            // CAMBIO 148: en los parques la tarifa local también respeta el mínimo
+            if (dto.Es_Parque == true && PreciosMinimos.Bajo(min, dto.Precio_Local))
+                return new MinimoFallo(PreciosMinimos.Excursiones, min, new() { (dto.Nombre + " (tarifa local)", dto.Precio_Local!.Value) }, nameof(dto.Precio_Local));
+            return null;
         }
 
         /// <summary>Guarda la excursión, su información para el cliente (CAMBIO 130) y, si no tiene foto, la imagen por defecto.</summary>

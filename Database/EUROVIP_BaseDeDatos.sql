@@ -7617,3 +7617,12 @@ GO
    Solo se amplía el parámetro a varchar(200) (igual que la columna, CAMBIO 146). Se aplicó en el 10.10.10.29 y la API
    (/catalogo/publico/circuitos/{nombre}) pasó de 404 a 200.
    Script para el 10.10.10.29: Database/PORTAL_CIRCUITO_NOMBRE_200_02DIC2026.sql (idempotente). */
+
+
+/* ---------- CAMBIO 148: EXCURSIONES - Parques temáticos y de aventura con tarifa para extranjero y tarifa local (08/12/2026) ----------
+   Pedido: «en la carga de excursiones poder cargar tarifas para extranjero y tarifa local … solo en estos parques en específico
+   (Ocean World, El Dorado Park, Bávaro Adventure…) … y que en la web Eurovip aparezcan ambas opciones».
+   servicio_excursion.es_parque (bit, 0 por defecto) marca el parque; servicio_excursion.precio_local (decimal(12,2), NULL) es la
+   tarifa local por persona en la misma moneda. En los parques, precio = tarifa para extranjero. spPortalListarExcursiones devuelve
+   es_parque y precio_local al final. No cambia ningún dato existente.
+   Script para el 10.10.10.29: Database/EXCURSION_PARQUES_TARIFA_LOCAL_08DIC2026.sql (APLICADO en el 10.10.10.29 el 08/12/2026) */

@@ -30,7 +30,7 @@ namespace EuroVip.Repositories
         public ExcursionRepository(ICircuitoRepository db) => _db = db;
 
         private const string Columnas = "e.id_Excursion, e.id_destino, e.id_tipo_servicio, e.nombre, e.descripcion, e.cancelable, e.precio, e.peso, e.precio_proveedor, e.codigo, e.id_proveedor, e.id_moneda, LTRIM(RTRIM(pr.nombre)) AS Proveedor, "
-            + "e.incluye, e.no_incluye, e.condiciones, e.documentacion, e.importante, e.oferta_especial";
+            + "e.incluye, e.no_incluye, e.condiciones, e.documentacion, e.importante, e.oferta_especial, e.es_parque, e.precio_local";
         private const string Desde = "Eurovip.servicio_excursion e LEFT JOIN Eurovip.proveedor pr ON pr.id_proveedor = e.id_proveedor";
 
         public async Task<List<Excursion>> ListarAsync()
@@ -51,19 +51,23 @@ namespace EuroVip.Repositories
         {
             using var cn = _db.Conexion();
             var p = new { id = d.Id_Excursion, destino = d.Id_Destino, tipo = Tipo, nombre = d.Nombre, descripcion = string.IsNullOrWhiteSpace(d.Descripcion) ? null : d.Descripcion.Trim(), d.Cancelable, d.Precio, d.Peso, d.Precio_Proveedor,
-                      codigo = CodigoInterno.Limpiar(d.Codigo), proveedor = string.IsNullOrWhiteSpace(d.Id_Proveedor) ? null : d.Id_Proveedor.Trim(), moneda = (d.Id_Moneda ?? "DOP").Trim().ToUpperInvariant() };
+                      codigo = CodigoInterno.Limpiar(d.Codigo), proveedor = string.IsNullOrWhiteSpace(d.Id_Proveedor) ? null : d.Id_Proveedor.Trim(), moneda = (d.Id_Moneda ?? "DOP").Trim().ToUpperInvariant(),
+                      // CAMBIO 148: null = no se toca (Excel y cargas de proveedores no lo mandan); si no es parque, sin tarifa local
+                      parque = d.Es_Parque, precioLocal = d.Es_Parque == true ? d.Precio_Local : null };
             if (d.Id_Excursion is int id)
             {
                 var antes = await cn.ExecuteScalarAsync<string?>("SELECT id_destino FROM Eurovip.servicio_excursion WHERE id_Excursion = @id", new { id });
                 var n = await cn.ExecuteAsync(@"UPDATE Eurovip.servicio_excursion SET id_destino = @destino, id_tipo_servicio = @tipo, nombre = @nombre,
                                                 descripcion = @descripcion, cancelable = @Cancelable, precio = @Precio, peso = @Peso, precio_proveedor = @Precio_Proveedor,
-                                                codigo = @codigo, id_proveedor = @proveedor, id_moneda = @moneda WHERE id_Excursion = @id", p);
+                                                codigo = @codigo, id_proveedor = @proveedor, id_moneda = @moneda,
+                                                es_parque = ISNULL(@parque, es_parque), precio_local = CASE WHEN @parque IS NULL THEN precio_local ELSE @precioLocal END
+                                                WHERE id_Excursion = @id", p);
                 if (n == 0) throw new InvalidOperationException("Esa excursión ya no existe. Recarga la página.");
                 await ActualizarInicioAsync(cn, antes, d.Id_Destino);
                 return id;
             }
-            var nuevo = await cn.ExecuteScalarAsync<int>(@"INSERT INTO Eurovip.servicio_excursion (id_destino, id_tipo_servicio, nombre, descripcion, cancelable, precio, peso, precio_proveedor, codigo, id_proveedor, id_moneda)
-                                                      VALUES (@destino, @tipo, @nombre, @descripcion, @Cancelable, @Precio, @Peso, @Precio_Proveedor, @codigo, @proveedor, @moneda);
+            var nuevo = await cn.ExecuteScalarAsync<int>(@"INSERT INTO Eurovip.servicio_excursion (id_destino, id_tipo_servicio, nombre, descripcion, cancelable, precio, peso, precio_proveedor, codigo, id_proveedor, id_moneda, es_parque, precio_local)
+                                                      VALUES (@destino, @tipo, @nombre, @descripcion, @Cancelable, @Precio, @Peso, @Precio_Proveedor, @codigo, @proveedor, @moneda, ISNULL(@parque, 0), @precioLocal);
                                                       SELECT CAST(SCOPE_IDENTITY() AS int);", p);
             await ActualizarInicioAsync(cn, d.Id_Destino);
             return nuevo;

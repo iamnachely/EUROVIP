@@ -268,7 +268,8 @@ namespace EuroVip.Controllers
             var nuevo = await _repo.GuardarAsync(new ExcursionGuardarDto
             {
                 Nombre = copia, Id_Destino = e.Id_Destino ?? "", Precio = e.Precio, Cancelable = e.Cancelable ?? false, Descripcion = e.Descripcion,
-                Id_Moneda = e.Id_Moneda, Id_Proveedor = e.Id_Proveedor, Precio_Proveedor = e.Precio_Proveedor   // el código no se copia: es único
+                Id_Moneda = e.Id_Moneda, Id_Proveedor = e.Id_Proveedor, Precio_Proveedor = e.Precio_Proveedor,
+                Es_Parque = e.Es_Parque, Precio_Local = e.Precio_Local   // CAMBIO 148; el código no se copia: es único
             });
             await PorDefectoAsync(TipoMm, nuevo, e.Id_Destino, false);
             using (var cnInfo = _aud.Conexion())   // la copia lleva la misma información para el cliente

@@ -34,6 +34,10 @@ namespace EuroVip.Models
         public string? Documentacion { get; set; }
         public string? Importante { get; set; }
         public string? Oferta_Especial { get; set; }
+        /// <summary>CAMBIO 148: parque temático o de aventura (Ocean World, El Dorado Park…): Precio = tarifa para extranjero.</summary>
+        public bool Es_Parque { get; set; }
+        /// <summary>CAMBIO 148: tarifa local (residentes en RD) por persona, en la misma moneda. null = no tiene.</summary>
+        public decimal? Precio_Local { get; set; }
     }
 
     /// <summary>Un destino con excursiones: la cabecera de su sección en la pantalla.</summary>
@@ -80,5 +84,9 @@ namespace EuroVip.Models
         [Required(ErrorMessage = "Elige la moneda")] public string Id_Moneda { get; set; } = "DOP";
         /// <summary>Información para el cliente (CAMBIO 130): Incluye, No incluye, Condiciones, Documentación, Importante, Oferta. null = no se toca.</summary>
         public EuroVip.Services.InfoClienteDto? Info { get; set; }
+        /// <summary>CAMBIO 148: parque temático o de aventura (Precio = tarifa para extranjero). null = no se toca (Cargar Excel, cargas de proveedores).</summary>
+        public bool? Es_Parque { get; set; }
+        /// <summary>CAMBIO 148: tarifa local (residentes en RD) por persona, misma moneda. Obligatoria si es parque.</summary>
+        [Range(0, 1_000_000, ErrorMessage = "La tarifa local tiene que ser 0 o más")] public decimal? Precio_Local { get; set; }
     }
 }
