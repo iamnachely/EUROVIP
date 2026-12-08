@@ -177,7 +177,7 @@
 <aside class="ui-drawer" id="trEditor" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-bus-front"></i></div>
-        <div style="min-width:0"><h2 id="edTitulo">Nuevo traslado</h2><small id="edSub">Los campos con * son obligatorios.</small></div>
+        <div style="min-width:0"><h2 id="edTitulo">Nuevo traslado</h2><small id="edSub">Los campos con * son obligatorios.</small><div id="edCodInt"></div></div>
         <button class="ui-ibtn x" type="button" id="edCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-db">
@@ -301,7 +301,7 @@
 <aside class="ui-drawer" id="trVer" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-eye"></i></div>
-        <div style="min-width:0"><h2 id="verTitulo">Traslado</h2><small id="verSub"></small></div>
+        <div style="min-width:0"><h2 id="verTitulo">Traslado</h2><small id="verSub"></small><div id="verCodInt"></div></div>
         <button class="ui-ibtn x" type="button" id="verCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-db" id="verCuerpo"></div>
@@ -470,6 +470,7 @@
         verId = id;
         $('#verTitulo').textContent = t.nombre;
         $('#verSub').textContent = `n.º ${t.id_Traslado} · ${t.id_Estacion_Origen} → ${t.id_Destino}${t.activo ? '' : ' · desactivado'}`;
+        $('#verCodInt').innerHTML = EV.codigoInterno(t.codigo);
         $('#verCuerpo').innerHTML = `
             <div class="tr-prev" style="margin:0 0 14px">${tarjeta(t, false)}</div>
             <section class="tr-paso"><h3><i class="bi bi-calculator"></i> Probar el precio</h3>
@@ -577,6 +578,7 @@
         EVCodigo.proveedores($('#edProveedor'), t?.id_Proveedor || '').catch(() => { });
         const cod = EVCodigo.campo($('#edCodigo'), { producto: 'TRASLADO', clave: () => actual?.id_Traslado ?? '', anterior: () => actual?.codigo ?? '' });
         $('#edCodigo').value = t?.codigo || ''; cod.reiniciar();
+        $('#edCodInt').innerHTML = t ? EV.codigoInterno(t.codigo) : '';   // código interno en rojo bajo el título
         $('#edCancelable').checked = t ? t.cancelable : true;
         $('#edPrio').innerHTML = EVPrioridad.campos({ peso: t?.peso, proveedor: t?.precio_Proveedor, precio: t?.precio_Ida_Vuelta ?? t?.precio_Ida, ayuda: 'Compáralo con nuestro precio de ida y vuelta (o solo ida).', contexto: { que: 'traslado', id: t?.id_Traslado, destino: t?.id_Destino } });
         EVPrioridad.vivo($('#edPrio'), () => $('#edPrecioIV').value || $('#edPrecioI').value);
@@ -706,6 +708,7 @@
 
     // ---------------- inicio ----------------
     function iniciar() {
+        $('#edCodigo').addEventListener('input', () => $('#edCodInt').innerHTML = EV.codigoInterno($('#edCodigo').value.trim() || null));   // se ve mientras se escribe
         $('#trNuevo').onclick = () => abrir(null);
         $('#trExcel').onclick = () => EVExcel.abrir({ titulo: 'Cargar traslados con Excel', plantilla: '/Traslados/Plantilla', url: '/Traslados/CargarExcel', uno: 'traslado', varios: 'traslados', alTerminar: cargar });
         $('#trQ').addEventListener('input', EV.debounce(e => { st.q = e.target.value.trim(); pintar(); }, 200));

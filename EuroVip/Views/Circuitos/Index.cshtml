@@ -174,7 +174,7 @@
 <aside class="ui-drawer" id="cxEditor" style="width:min(1560px, calc(100vw - 24px))" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-signpost-split"></i></div>
-        <div style="min-width:0"><h2 id="edTitulo">Nuevo circuito</h2><small id="edSub">Completa las pestañas; puedes guardar cuando quieras.</small></div>
+        <div style="min-width:0"><h2 id="edTitulo">Nuevo circuito</h2><small id="edSub">Completa las pestañas; puedes guardar cuando quieras.</small><div id="edCodInt"></div></div>
         <button class="ui-ibtn x" type="button" onclick="CX.cerrar()" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-dt">
@@ -431,8 +431,10 @@ const CX = (() => {
     async function abrirEditor(c) {
         estado = c;
         $('#edTitulo').textContent = c.codigoOriginal ? c.nombre : 'Nuevo circuito';
-        $('#edSub').textContent = c.codigoOriginal ? `Código ${c.codigoOriginal} · ${c.salidas.length} salidas cargadas` : 'Completa las pestañas; puedes guardar cuando quieras.';
+        $('#edSub').textContent = c.codigoOriginal ? `Identificador ${c.codigoOriginal} · ${c.salidas.length} salidas cargadas` : 'Completa las pestañas; puedes guardar cuando quieras.';
         if (c.codigoOriginal) EVQuien.pintar($('#edSub'), 'circuito', c.codigoOriginal); else EVQuien.quitar($('#edSub'));
+        // Código interno del circuito = el de sus cargas de salidas (servicio.codigo_interno), en rojo bajo el título
+        pintarCodInt();
         $('#edCodigo').value = c.codigo; $('#edNombre').value = c.nombre;
         $('#edProveedor').value = c.proveedor ? `${c.proveedor}` : ''; $('#edProveedor').dataset.valor = c.id_Proveedor || '';
         $('#edNoches').value = c.noches; $('#edCaratula').value = c.caratula || ''; delete $('#edPortada').dataset.vista; delete $('#edCaratula').dataset.quitada; $('#edResumen').value = c.itinerario || '';
@@ -465,7 +467,7 @@ const CX = (() => {
             const c = await EV.api('/Circuitos/Obtener?codigo=' + encodeURIComponent(codigo));
             await abrirEditor({ ...c, codigoOriginal: null, codigo: '', nombre: `${c.nombre} (copia)`, caratula: '', salidas: [] });
             $('#edTitulo').textContent = 'Duplicar circuito';
-            $('#edSub').textContent = `Copia de "${c.nombre}": cambia el código y el nombre, revisa y guarda. Las salidas no se copian.`; EVQuien.quitar($('#edSub'));
+            $('#edSub').textContent = `Copia de "${c.nombre}": cambia el código y el nombre, revisa y guarda. Las salidas no se copian.`; EVQuien.quitar($('#edSub')); $('#edCodInt').innerHTML = '';
             EV.toast('Copia lista: escribe el código y el nombre nuevos.', 'info');
         } catch (e) { EV.toast(e.message, 'err'); }
     }
@@ -579,7 +581,12 @@ const CX = (() => {
     }
 
     // ---- salidas ----
+    function pintarCodInt() {
+        const codsInt = [...new Set((estado.salidas || []).map(x => x.codigo_Interno).filter(Boolean))];
+        $('#edCodInt').innerHTML = estado.codigoOriginal ? EV.codigoInterno(codsInt.length ? codsInt[0] + (codsInt.length > 1 ? ` y ${codsInt.length - 1} más` : '') : null) : '';
+    }
     function pintarSalidas() {
+        pintarCodInt();
         estado._info = null; contarInfo();   // las cargas pueden haber cambiado: el tab «Info. cliente» se vuelve a leer al abrirlo
         $('#nSal').textContent = estado.salidas.length;
         $('#edCargarExpress').href = '/CargaCircuitos/Express?circuito=' + encodeURIComponent(estado.codigoOriginal || '');
@@ -912,6 +919,7 @@ const CX = (() => {
             EVCodigo.monedas($('#vsMoneda'), x.id_Moneda || 'DOP').catch(() => { });
             EVCodigo.proveedores($('#vsProv'), (x.id_Proveedor || '').trim(), { vacio: '— El del circuito —' }).catch(() => { });
             EVCodigo.campo($('#vsInterno'), { producto: 'CIRCUITO', clave: () => x.codigo || '', anterior: () => x.codigo_Interno || '' });
+            $('#vsInterno').addEventListener('input', () => $('#edCodInt').innerHTML = EV.codigoInterno($('#vsInterno').value.trim() || null));   // se ve en rojo mientras se escribe
         },
         // ---- Punto 6: información para el cliente de una carga ----
         // ---- Punto 6: información para el cliente de una carga → pestaña «Info. cliente» (una fila por texto) ----

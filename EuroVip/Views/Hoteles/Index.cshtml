@@ -632,7 +632,7 @@
 <aside class="hx-drawer" id="hxForm" aria-hidden="true">
     <div class="hx-dh">
         <div class="ev-module-icon" style="width:44px;height:44px"><i class="bi bi-building-add" id="frmIcon"></i></div>
-        <div><h2 id="frmTitulo">Nuevo hotel</h2><small id="frmSub">Completa los datos y mira la vista previa en vivo.</small></div>
+        <div><h2 id="frmTitulo">Nuevo hotel</h2><small id="frmSub">Completa los datos y mira la vista previa en vivo.</small><div id="frmCodInt"></div></div>
         <button class="hx-ibtn x" type="button" onclick="HX.cerrar()" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
 
@@ -916,7 +916,7 @@
 <aside class="hx-drawer" id="hxDet" aria-hidden="true">
     <div class="hx-dh">
         <div class="ev-module-icon" style="width:44px;height:44px"><i class="bi bi-building"></i></div>
-        <div style="min-width:0"><h2 id="detTitulo">Hotel</h2><small id="detSub"></small></div>
+        <div style="min-width:0"><h2 id="detTitulo">Hotel</h2><small id="detSub"></small><div id="detCodInt"></div></div>
         <button class="hx-ibtn x" type="button" onclick="HX.cerrar()" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="hx-db" id="detBody"></div>
@@ -1523,6 +1523,8 @@ const HX = (() => {
         EVCodigo.proveedores(campo('Id_Proveedor'), h?.id_Proveedor || '').catch(() => { });
         const c = EVCodigo.campo(campo('Codigo'), { producto: 'HOTEL', clave: () => editandoId ?? '', anterior: () => codigoAntes });
         campo('Codigo').value = codigoAntes; c.reiniciar();
+        $('#frmCodInt').innerHTML = h ? EV.codigoInterno(h.codigo) : '';   // código interno en rojo bajo el título
+        campo('Codigo').oninput = () => $('#frmCodInt').innerHTML = EV.codigoInterno(campo('Codigo').value.trim() || null);   // se ve mientras se escribe
     }
 
     function valoresPorDefecto() {
@@ -1648,7 +1650,7 @@ const HX = (() => {
         if (!formAbierto()) return;
         editandoId = null;
         campo('Id_Servicio').value = '';
-        codigoAntes = ''; campo('Codigo').value = ''; campo('Codigo').evCodigo?.reiniciar();   // el código es único: la copia va sin código
+        codigoAntes = ''; campo('Codigo').value = ''; campo('Codigo').evCodigo?.reiniciar(); $('#frmCodInt').innerHTML = '';   // el código es único: la copia va sin código
         $('#frmTitulo').textContent = 'Duplicar hotel';
         $('#frmSub').textContent = 'Copia lista: cambia la campaña, el origen, el precio o la sección y guarda. Es un hotel nuevo en la web.'; EVQuien.quitar($('#frmSub'));
         $('#frmIcon').className = 'bi bi-copy';
@@ -1731,6 +1733,7 @@ const HX = (() => {
             h.imagen = (await api(`/Hoteles/Imagen?id=${id}&nombre=${encodeURIComponent((h.id_Destino || '').trim())}`).catch(() => null))?.imagen?.url;
             $('#detTitulo').textContent = h.id_Destino;
             $('#detSub').textContent = `#${h.id_Servicio} · ${h.estado === false ? 'Oculto' : 'Visible en la web'}`;
+            $('#detCodInt').innerHTML = EV.codigoInterno(h.codigo);
             const fila = (t, v, w) => `<div class="${w ? 'w' : ''}"><dt>${t}</dt><dd>${v == null || v === '' ? '<span style="color:var(--ev-muted)">—</span>' : esc(v)}</dd></div>`;
             const camp = ultimos.find(x => x.id_Servicio === id)?.nombre_Campanya;
             $('#detBody').innerHTML = `

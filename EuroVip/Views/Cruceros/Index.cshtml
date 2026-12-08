@@ -393,7 +393,7 @@
 <aside class="ui-drawer" id="czEditor" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-water"></i></div>
-        <div style="min-width:0"><h2 id="edTitulo">Nuevo crucero</h2><small id="edSub">Solo el título es obligatorio.</small></div>
+        <div style="min-width:0"><h2 id="edTitulo">Nuevo crucero</h2><small id="edSub">Solo el título es obligatorio.</small><div id="edCodInt"></div></div>
         <button class="ui-ibtn x" type="button" id="edCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="cz-pasos">
@@ -433,7 +433,7 @@
 <aside class="ui-drawer" id="czVer" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-eye"></i></div>
-        <div style="min-width:0"><h2 id="verTitulo">Crucero</h2><small id="verSub"></small></div>
+        <div style="min-width:0"><h2 id="verTitulo">Crucero</h2><small id="verSub"></small><div id="verCodInt"></div></div>
         <button class="ui-ibtn x" type="button" id="verCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-db" id="verCuerpo"></div>
@@ -682,6 +682,7 @@
         $('#edTitulo').textContent = id ? C.titulo : 'Nuevo crucero';
         $('#edSub').textContent = id ? `n.º ${C.id_Crucero}` : 'Solo el título es obligatorio. Lo demás, cuando lo tengas.';
         if (id) EVQuien.pintar($('#edSub'), 'crucero', C.id_Crucero); else EVQuien.quitar($('#edSub'));
+        $('#edCodInt').innerHTML = id ? EV.codigoInterno(C.codigo_Interno) : '';   // código interno en rojo bajo el título
         $('#edEliminar').hidden = !id;
         pintarDatos(); pintarItin(); pintarBordo(); pintarCabinas(); pintarPrecios(); pintarInfo();
         edTabs.ir('eDatos'); editor.abrir();
@@ -1289,6 +1290,7 @@
         const desde = s => { const v = c.precios.filter(p => p.salida === s).map(p => p.precio_Pp); return v.length ? Math.min(...v) : null; };
         $('#verTitulo').textContent = c.titulo;
         $('#verSub').textContent = `n.º ${c.id_Crucero}${c.activo ? '' : ' · desactivado'}`;
+        $('#verCodInt').innerHTML = EV.codigoInterno(c.codigo_Interno);
         const pintarV = () => {
             const s = salidas.find(x => x.clave === sel);
             $('#verCuerpo').innerHTML = `
@@ -1394,6 +1396,7 @@
                 if (t.dataset.t === 'num') v = t.value === '' ? null : Number(t.value);
                 asignar(t.dataset.b, v);
                 if (t.dataset.b === 'titulo') $('#edTitulo').textContent = v || 'Nuevo crucero';
+                if (t.dataset.b === 'codigo_Interno') $('#edCodInt').innerHTML = EV.codigoInterno(String(v || '').trim() || null);   // se ve mientras se escribe
                 if (t.dataset.b === 'activo') C._activoElegido = true;   // la usuaria eligió: ya no se cambia solo
                 if (t.dataset.b === 'barco_Nombre') { const b = D.barcos.find(x => x.nombre.toLowerCase() === String(v).trim().toLowerCase()); if (b && !C.naviera_Nombre?.trim()) { C.naviera_Nombre = b.naviera; const n = $('[data-b="naviera_Nombre"]'); if (n) n.value = b.naviera; } }
             } else if (t.dataset.tipo) {

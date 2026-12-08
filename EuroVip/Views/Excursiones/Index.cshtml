@@ -166,7 +166,7 @@
 <aside class="ui-drawer" id="exEditor" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-compass"></i></div>
-        <div style="min-width:0"><h2 id="edTitulo">Nueva excursión</h2><small id="edSub">Los campos con * son obligatorios.</small></div>
+        <div style="min-width:0"><h2 id="edTitulo">Nueva excursión</h2><small id="edSub">Los campos con * son obligatorios.</small><div id="edCodInt"></div></div>
         <button class="ui-ibtn x" type="button" id="edCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-db">
@@ -256,7 +256,7 @@
 <aside class="ui-drawer" id="exVer" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-eye"></i></div>
-        <div style="min-width:0"><h2 id="verTitulo">Excursión</h2><small id="verSub"></small></div>
+        <div style="min-width:0"><h2 id="verTitulo">Excursión</h2><small id="verSub"></small><div id="verCodInt"></div></div>
         <button class="ui-ibtn x" type="button" id="verCerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-db" id="verCuerpo"></div>
@@ -469,6 +469,7 @@ const EX = (() => {
         verId = id;
         $('#verTitulo').textContent = x.nombre;
         $('#verSub').textContent = `n.º ${x.id_Excursion} · ${x.id_Destino || 'sin destino'}`;
+        $('#verCodInt').innerHTML = EV.codigoInterno(x.codigo);
         $('#verCuerpo').innerHTML = `${x.imagen ? `<img class="ex-ver-img" src="${esc(x.imagen)}" alt="Foto de ${esc(x.nombre)}">` : '<div class="ex-ver-img" style="display:grid;place-items:center;font-weight:800">Sin foto</div>'}
             <div class="ex-chips" style="margin-bottom:14px"><span class="ex-chip"><i class="bi bi-geo-alt"></i> ${esc(x.id_Destino || '—')}</span>
                 ${x.es_Parque
@@ -513,6 +514,7 @@ const EX = (() => {
         EVCodigo.proveedores($('#edProveedor'), x?.id_Proveedor || '').catch(() => { });
         const cod = EVCodigo.campo($('#edCodigo'), { producto: 'EXCURSION', clave: () => actual?.id_Excursion ?? '', anterior: () => actual?.codigo ?? '' });
         $('#edCodigo').value = x?.codigo || ''; cod.reiniciar();
+        $('#edCodInt').innerHTML = x ? EV.codigoInterno(x.codigo) : '';   // código interno en rojo bajo el título
         $('#edPrio').innerHTML = EVPrioridad.campos({ peso: x?.peso, proveedor: x?.precio_Proveedor, precio: x?.precio, contexto: { que: 'excursion', id: x?.id_Excursion, destino: $('#edDestino').value } });
         $('#edDestino').onchange = () => EVPrioridad.contexto($('#pPeso'), { que: 'excursion', id: x?.id_Excursion, destino: $('#edDestino').value });   // los puestos son por destino
         EVPrioridad.vivo($('#edPrio'), () => $('#edPrecio').value);
@@ -641,6 +643,7 @@ const EX = (() => {
     function iniciar() {
         $('#exNueva').onclick = () => abrir(null);
         $('#exNuevoParque').onclick = () => abrir(null, null, true);
+        $('#edCodigo').addEventListener('input', () => $('#edCodInt').innerHTML = EV.codigoInterno($('#edCodigo').value.trim() || null));   // se ve mientras se escribe
         $('#edParque').onchange = () => { modoParque(); $('#exEditor').dispatchEvent(new Event('ev-cambio')); };
         $('#exTabs').addEventListener('click', e => { const b = e.target.closest('[data-tipo]'); if (!b || b.dataset.tipo === st.tipo) return; st.tipo = b.dataset.tipo; st.filtro = ''; st.destino = ''; $('#exDestino').value = ''; pintar(); });
         $('#exExcel').onclick = () => EVExcel.abrir({ titulo: 'Cargar excursiones con Excel', plantilla: '/Excursiones/Plantilla', url: '/Excursiones/CargarExcel', uno: 'excursión', varios: 'excursiones', alTerminar: cargar });

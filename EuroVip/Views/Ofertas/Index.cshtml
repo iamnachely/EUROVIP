@@ -208,7 +208,7 @@
 <aside class="ui-drawer" id="ofEditor" aria-hidden="true">
     <div class="ui-dh">
         <div class="ev-module-icon" style="width:46px;height:46px"><i class="bi bi-pencil-square"></i></div>
-        <div style="min-width:0"><h2 id="eTitulo">@(esPaq ? "Paquete" : "Oferta")</h2><small id="eSub"></small></div>
+        <div style="min-width:0"><h2 id="eTitulo">@(esPaq ? "Paquete" : "Oferta")</h2><small id="eSub"></small><div id="eCodInt"></div></div>
         <button class="ui-ibtn x" type="button" onclick="OF.cerrar()" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="ui-db">
@@ -536,6 +536,7 @@ const OF = (() => {
             const habsHotel = await EV.api('/Ofertas/Habitaciones?hotel=' + o.id_Alojamiento);
             $('#eTitulo').textContent = o.hotel;
             $('#eSub').textContent = `${OF1M} #${o.id_Servicio} · ${o.destino || ''} · ${esc(o.proveedor || '')}`; EVQuien.pintar($('#eSub'), 'oferta', o.id_Servicio);
+            $('#eCodInt').innerHTML = EV.codigoInterno(o.codigo_Interno);   // código interno en rojo bajo el título
             $('#eDesde').value = o.desde.slice(0, 10); $('#eNoches').value = o.noches;
             $('#eRegimen').innerHTML = cat.regimenes.map(r => `<option value="${esc(r.valor)}">${esc(r.valor)} · ${esc(r.texto)}</option>`).join('');
             $('#eRegimen').value = o.id_Regimen.trim();
@@ -621,6 +622,7 @@ const OF = (() => {
             $('#ePaisOrigen').value = (o.id_Pais_Origen || '').trim().toUpperCase();
             EVCodigo.origen($('#ePaisOrigen'), $('#eOrigen'), { opcional: true }); $('#ePaisOrigen').value = (o.id_Pais_Origen || '').trim().toUpperCase(); $('#eOrigen').evOrigen?.poner(o.origen || '');   // ciudad: Tom Select
             EVCodigo.campo($('#eCodigoInterno'), { producto: TIPO, clave: () => actual?.codigo ?? '', anterior: () => actual?.codigo_Interno ?? '' });   // CAMBIO 128
+            $('#eCodigoInterno').addEventListener('input', () => $('#eCodInt').innerHTML = EV.codigoInterno($('#eCodigoInterno').value.trim() || null));   // se ve mientras se escribe
             $('#eEliminar').onclick = () => eliminarIds([o.id_Servicio]);
             hasta(); precioVivo();
             drawer.abrir();
