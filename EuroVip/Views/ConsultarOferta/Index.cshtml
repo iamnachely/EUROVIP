@@ -141,6 +141,7 @@
         <div class="ui-f"><label>Descuento % entre</label><div class="co-rango"><input type="number" id="fDD" placeholder="desde" min="0" step="0.5"><input type="number" id="fDH" placeholder="hasta" min="0" step="0.5"></div></div>
         <div class="ui-f"><label>Cargada entre</label><div class="co-rango"><input type="date" id="fApD"><input type="date" id="fApH"></div></div>
         <div class="ui-f"><label>Cargada por</label><select id="fUsuario"><option value="">Cualquiera</option></select></div>
+        <div class="ui-f" id="fWebF" hidden><label>Web <em>las que ve esa web</em></label><span id="fWeb" data-dw-filtro></span></div>   @* CAMBIO 149 *@
     </div>
     <div class="pie"><button type="button" class="ev-btn ghost" id="coLimpiar"><i class="bi bi-eraser"></i> Limpiar filtros</button><button type="button" class="ev-btn" id="coAplicar"><i class="bi bi-check2"></i> Aplicar filtros</button></div>
 </section>
@@ -159,6 +160,7 @@
     <button type="button" class="ev-btn light sm" data-acc="desactivar"><i class="bi bi-dash-circle"></i> Desactivar</button>
     <button type="button" class="ev-btn light sm" data-acc="duplicar"><i class="bi bi-copy"></i> Duplicar</button>
     <button type="button" class="ev-btn light sm" data-acc="tasa"><i class="bi bi-receipt"></i> Tasas</button>
+    <button type="button" class="ev-btn light sm" data-acc="web" hidden><i class="bi bi-globe2"></i> ¿Para qué web?</button>   @* CAMBIO 149: cambiar las webs de las ya cargadas *@
     <button type="button" class="ev-btn light sm" data-acc="limpiar"><i class="bi bi-x-lg"></i></button>
 </div>
 
@@ -203,6 +205,7 @@ const CO = (() => {
             Id_Alojamiento: $('#fHotel').dataset.valor ? +$('#fHotel').dataset.valor : null, Noches: n('#fNoches'),
             Activo: rapido.Activo === '' ? null : rapido.Activo === 'true', Codigo: s('#fCodigo'), Regimen: s('#fRegimen'),
             Mes: n('#fMes'), Dias: $$('#fDias .ui-pick.on').map(b => +b.dataset.d), ConVuelo: rapido.ConVuelo === '' ? null : rapido.ConVuelo === 'true',
+            Web: $('#fWeb select')?.value || null,   // CAMBIO 149
             Pasadas: $('#coPasadas').checked, Orden: $('#coOrden').value, Pagina: pagina, Tam: +$('#coTam').value
         };
     }
@@ -231,6 +234,7 @@ const CO = (() => {
         if ($('#fDD').value || $('#fDH').value) add('Descuento', `${$('#fDD').value || '0'}% – ${$('#fDH').value || '100'}%`, () => { $('#fDD').value = ''; $('#fDH').value = ''; });
         if ($('#fApD').value || $('#fApH').value) add('Cargada', `${$('#fApD').value ? EV.fecha($('#fApD').value) : '…'} → ${$('#fApH').value ? EV.fecha($('#fApH').value) : '…'}`, () => { $('#fApD').value = ''; $('#fApH').value = ''; });
         if ($('#fUsuario').value) add('Por', $('#fUsuario').value, () => $('#fUsuario').value = '');
+        const wSel = $('#fWeb select'); if (wSel?.value) add('Web', wSel.selectedOptions[0]?.text || wSel.value, () => wSel.value = '');   // CAMBIO 149
         CO._quitar = p.map(x => x.quitar);
         $('#coPills').innerHTML = p.map((x, i) => `<span>${esc(x.t)}: <b>${esc(x.v)}</b><button type="button" data-qp="${i}" aria-label="Quitar filtro ${esc(x.t)}">✕</button></span>`).join('') + (p.length ? '<button type="button" class="limpiar" id="coLimpiar2"><i class="bi bi-eraser"></i> Limpiar todo</button>' : '');
         $('#coNFil').hidden = !p.length; $('#coNFil').textContent = p.length;
@@ -267,7 +271,7 @@ const CO = (() => {
             ${d.filas.map(x => `<tr class="${x.activo ? '' : 'inactiva'} ${sel.has(x.id_Servicio) ? 'sel' : ''}" data-id="${x.id_Servicio}">
                 <td><input type="checkbox" class="co-chk" data-sel="${x.id_Servicio}" ${sel.has(x.id_Servicio) ? 'checked' : ''} aria-label="Seleccionar ${x.id_Servicio}"></td>
                 <td><span class="co-tipo ${x.id_Tipo_Servicio === 'CIRCUITO' ? 'c' : ''}" title="${x.id_Tipo_Servicio === 'CIRCUITO' ? 'Circuito' : 'Oferta de hotel'}"><i class="bi ${x.id_Tipo_Servicio === 'CIRCUITO' ? 'bi-signpost-split' : 'bi-building'}"></i></span></td>
-                <td class="co-dest"><b>${esc(x.id_Tipo_Servicio === 'CIRCUITO' ? x.nombre_Circuito : x.nombreAlojamiento || x.destino)}</b><small>${esc(x.id_Tipo_Servicio === 'CIRCUITO' ? (x.id_Pais_Destino || '') : x.destino || '')} · #${x.id_Servicio}${x.activo ? '' : ' · inactiva'}</small></td>
+                <td class="co-dest"><b>${esc(x.id_Tipo_Servicio === 'CIRCUITO' ? x.nombre_Circuito : x.nombreAlojamiento || x.destino)}</b><small>${esc(x.id_Tipo_Servicio === 'CIRCUITO' ? (x.id_Pais_Destino || '') : x.destino || '')} · #${x.id_Servicio}${x.activo ? '' : ' · inactiva'}</small><span data-dw-id="${x.id_Servicio}"></span></td>
                 <td>${esc(x.regimen || '—')}<span class="co-sub">${esc(x.habitacion || '')}</span></td>
                 <td style="white-space:nowrap"><b>${x.inicio ? EV.fechaCorta(x.inicio.slice(0, 10)) : '—'}</b><span class="co-sub">${x.regreso ? 'hasta ' + EV.fecha(x.regreso.slice(0, 10)) : ''}${x.noches ? ` · ${x.noches} n` : ''}</span></td>
                 <td>${esc(x.origen || '—')}</td>
@@ -277,6 +281,7 @@ const CO = (() => {
                 <td><button type="button" class="ui-ibtn" data-ver="${x.id_Servicio}" title="Ver detalle"><i class="bi bi-eye"></i></button></td></tr>`).join('')}
             </tbody></table></div>`;
         $('#selPag').checked = d.filas.every(x => sel.has(x.id_Servicio));
+        window.EVDestinos?.marcar('SRV', $('#coLista'));   // CAMBIO 149: para qué webs es cada una
         const desde = (d.pagina - 1) * d.tam + 1, hasta = Math.min(d.pagina * d.tam, total), pags = Math.ceil(total / d.tam);
         $('#coPager').hidden = false;
         $('#coRango').textContent = `Mostrando ${EV.fmt(desde)}–${EV.fmt(hasta)} de ${EV.fmt(total)}`;
@@ -415,7 +420,8 @@ const CO = (() => {
                         <div class="ui-f"><label>País de origen</label><select id="uPais"><option value="">El mismo</option>${cat.paises.map(p => `<option value="${esc(p.valor)}">${esc(p.texto)}</option>`).join('')}</select></div>
                         <div class="ui-f"><label>Ciudad de origen</label><input id="uOri" placeholder="La misma"></div>
                         <div class="ui-f"><label>Aeropuerto de salida <em>si lleva vuelo</em></label><input id="uEst" placeholder="El mismo"></div>
-                    </div></div>`,
+                    </div></div>
+                <div class="ui-sec" data-dw-sec><div class="ui-sec-t"><span>3</span> ¿Para qué web es la copia? <small>opcional · para otro precio en una web o mercado</small></div><div id="uWeb"></div></div>`,
             pie: pieAccion('Crear copias', 'bi-copy')
         });
         const prev = () => {
@@ -425,14 +431,42 @@ const CO = (() => {
                 ${base ? `<div class="co-fechas">${Array.from({ length: Math.min(veces, 12) }, (_, i) => `<span>${EV.fechaCorta(EV.sumarDias(base, dias * (i + 1)))}</span>`).join('')}${veces > 12 ? '<span>…</span>' : ''}</div>` : (dias ? `<br>Cada copia entra ${Math.abs(dias)} día(s) ${dias > 0 ? 'después' : 'antes'} que la anterior.` : '')}</div></div>`;
         };
         ['#uDias', '#uVeces'].forEach(i => $(i).addEventListener('input', prev)); prev();
+        let paraWeb = () => ({}); window.EVDestinos?.selectorCopia($('#uWeb')).then(f => paraWeb = f);   // CAMBIO 149
         EV.picker($('#uOri'), { url: q => `/Circuitos/Destinos?pais=${encodeURIComponent($('#uPais').value || 'ES')}&q=${q}`, limpiar: false, map: x => ({ valor: x.valor, texto: x.texto, icono: 'bi-geo' }), onSelect: m => $('#uOri').value = m.valor });
         EV.picker($('#uEst'), { url: q => `/Circuitos/Aeropuertos?q=${q}`, limpiar: false, map: x => ({ valor: x.valor, texto: `${x.valor} · ${x.extra}`, sub: x.texto, icono: 'bi-geo-alt' }), onSelect: m => $('#uEst').value = m.valor });
         $('#dOk').onclick = async () => {
             const dto = { Ids: ids(), Dias: +$('#uDias').value || 0, Veces: Math.max(1, +$('#uVeces').value || 1), Id_Campanya: $('#uCamp').value ? +$('#uCamp').value : null,
-                PaisOrigen: $('#uPais').value || null, Origen: $('#uOri').value.trim() || null, EstacionOrigen: $('#uEst').value.trim() || null };
+                PaisOrigen: $('#uPais').value || null, Origen: $('#uOri').value.trim() || null, EstacionOrigen: $('#uEst').value.trim() || null, ...paraWeb() };   // CAMBIO 149: ¿para qué web es la copia?
             if ((dto.PaisOrigen && !dto.Origen) || (!dto.PaisOrigen && dto.Origen)) { EV.toast('Para cambiar el origen elige país y ciudad.', 'err'); return; }
             const r = await ejecutar('/ConsultarOferta/Duplicar', dto, '#dOk');
             if (r?.nuevos?.length) { sel.clear(); r.nuevos.forEach(i => sel.add(i)); barra(); EV.toast(`${r.mensaje} Quedaron seleccionadas por si quieres editarlas.`, 'ok'); }
+        };
+    }
+
+    /** CAMBIO 149 · Multiweb: cambia «¿Para qué web es?» de las seleccionadas (circuitos y ofertas ya cargados). */
+    async function paraQueWeb() {
+        const n = sel.size, una = n === 1 ? [...sel][0] : null;
+        panel({
+            titulo: n === 1 ? `¿Para qué web es la oferta #${una}?` : `¿Para qué web son ${EV.fmt(n)} ofertas?`, icono: 'bi-globe2',
+            sub: 'Quién la ve en el portal EuroVIP y en las webs GrupoVDT de cada país. El precio no cambia.',
+            cuerpo: `<div data-quien-la-ve="SRV"></div>
+                ${n > 1 ? '<div class="ui-note info" style="margin-top:12px"><i class="bi bi-info-circle"></i><div>Lo que elijas <b>reemplaza</b> lo que tenía cada una: todas quedan igual. «Todas las webs» les quita cualquier límite.</div></div>' : ''}`,
+            pie: pieAccion('Guardar', 'bi-check2-circle')
+        });
+        await EVDestinos.editar('SRV', una);   // una sola: se marca lo que ya tiene; varias: empieza en «Todas las webs»
+        $('#dOk').onclick = async () => {
+            const v = EVDestinos.valor('SRV');
+            if (!v) { EV.toast('«¿Para qué web es?» todavía no está disponible en esta base.', 'err'); return; }
+            const fuera = fueraDeVista();
+            if ((n > 1 || fuera) && !await EV.confirmar({ titulo: `¿Cambiar la web de ${EV.fmt(n)} oferta${n === 1 ? '' : 's'}?`, icono: 'globe2', si: 'Sí, cambiar',
+                texto: (fuera ? `<b>${EV.fmt(fuera)}</b> de las seleccionadas <b>no se ven en esta búsqueda</b> y también se cambian.<br>` : '') + 'Lo que tenían se reemplaza por lo elegido.' })) return;
+            const b = $('#dOk'); b.disabled = true;
+            try {
+                const r = await EV.post('/DestinosCarga/Guardar', { Tipo: 'SRV', Id: una || 0, Ids: ids(), Destinos: { ...v, cambiado: true } });
+                drawer.cerrar();
+                EV.toast(r.mensaje + (r.noLeidos ? ' ⚠ ' + r.noLeidos : ''), r.noLeidos ? 'err' : 'ok');
+                window.EVDestinos?.marcar('SRV', $('#coLista'));
+            } catch (er) { EV.toast(er.message, 'err'); b.disabled = false; }
         };
     }
 
@@ -456,6 +490,7 @@ const CO = (() => {
     async function iniciar() {
         cat = await EVC.catalogos();
         const [destinos, usuarios] = await Promise.all([EV.api('/ConsultarOferta/Destinos').catch(() => []), EV.api('/ConsultarOferta/Usuarios').catch(() => [])]);
+        if (window.EVDestinos) { await EVDestinos.filtroServidor($('#fWeb')); $('#fWebF').hidden = !$('#fWeb select'); $('#coBulk [data-acc="web"]').hidden = $('#fWebF').hidden; }   // CAMBIO 149: sin webs listas no se enseña
         $('#fDestino').innerHTML += destinos.map(d => `<option value="${esc(d.valor)}">${esc(d.texto)}</option>`).join('');
         const paises = cat.paises.map(p => `<option value="${esc(p.valor)}">${esc(p.texto)}</option>`).join('');
         $('#fPaisDestino').innerHTML += paises; $('#fPaisOrigen').innerHTML += paises;
@@ -499,6 +534,7 @@ const CO = (() => {
             if (acc === 'editar') return editar(sel.size === 1 ? filas.find(x => sel.has(x.id_Servicio)) : null);
             if (acc === 'duplicar') return duplicar();
             if (acc === 'tasa') return tasa();
+            if (acc === 'web') return paraQueWeb();   // CAMBIO 149
             const activar = acc === 'activar';
             if (!await EV.confirmar({ titulo: `¿${activar ? 'Activar' : 'Desactivar'} ${EV.fmt(sel.size)} ofertas?`, texto: activar ? 'Volverán a venderse en la web.' : 'Dejarán de venderse en la web (no se borran).', si: activar ? 'Sí, activar' : 'Sí, desactivar', peligro: !activar })) return;
             try { const r = await EV.post('/ConsultarOferta/Editar', { Ids: ids(), Activo: activar }); EV.toast(r.mensaje); buscar(pagina); } catch (er) { EV.toast(er.message, 'err'); }
@@ -515,6 +551,7 @@ const CO = (() => {
                 set('#fDestino', g.Destino); set('#fPaisDestino', g.PaisDestino); set('#fPaisOrigen', g.PaisOrigen); set('#fOrigen', g.Origen); set('#fIniD', g.InicioDesde); set('#fIniH', g.InicioHasta);
                 set('#fMes', g.Mes); set('#fNoches', g.Noches); set('#fRegimen', g.Regimen); set('#fCodigo', g.Codigo); set('#fMoneda', g.Moneda); set('#fPD', g.PrecioDesde); set('#fPH', g.PrecioHasta);
                 set('#fDD', g.DescuentoDesde); set('#fDH', g.DescuentoHasta); set('#fApD', g.AperturaDesde); set('#fApH', g.AperturaHasta); set('#fUsuario', g.Usuario);
+                if (g.Web && $('#fWeb select')) $('#fWeb select').value = g.Web;   // CAMBIO 149
                 (g.Campanyas || []).forEach(c => { const i = $(`#fCamps input[value="${c}"]`); if (i) i.checked = true; });
                 (g.Dias || []).forEach(d => $(`#fDias [data-d="${d}"]`)?.classList.add('on'));
                 const seg = (f, v) => { const g2 = $(`.co-seg[data-f="${f}"]`); const b = $$('button', g2).find(x => x.dataset.v === v); if (b) { $$('button', g2).forEach(x => x.classList.toggle('on', x === b)); rapido[f] = v; } };

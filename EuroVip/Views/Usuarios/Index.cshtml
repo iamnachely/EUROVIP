@@ -150,6 +150,18 @@
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
     const esc = EV.esc;
     let D = null;
+    let W = { websListas: false, webs: [], permisos: {} };   // CAMBIO 149: webs para las que puede cargar cada usuario
+    const MARCAS = { EUROVIP: 'EuroVIP', GRUPOVDT: 'GrupoVDT', MARCA_BLANCA: 'Marcas blancas', OTRA: 'Otras webs' };
+    const websDe = u => W.permisos[Object.keys(W.permisos).find(k => k.toLowerCase() === (u.userName || '').toLowerCase())] || [];
+    function bloqueWebs(u) {
+        if (!W.websListas) return `<div class="ui-note warn" style="margin:0"><i class="bi bi-database-exclamation"></i><div>${esc(W.aviso || 'Falta el script de Multiweb.')}</div></div>`;
+        const asig = websDe(u), todas = asig.length === 0 || asig.includes(0);
+        const grupos = Object.keys(MARCAS).map(m => [m, W.webs.filter(w => w.marca === m)]).filter(([, l]) => l.length);
+        return `<label class="us-mod"><i class="bi bi-globe2"></i><span><b>Todas las webs</b><small>EuroVIP, GrupoVDT de cada país, marcas blancas y las que se agreguen.</small></span>
+                    <span class="ui-switch"><input type="checkbox" id="fWebTodas" ${todas ? 'checked' : ''}><span class="tr"></span></span></label>
+                <div class="ui-f" id="fWebsF" style="margin-top:8px" ${todas ? 'hidden' : ''}><label>Solo puede cargar para <em>elige una o varias</em></label>
+                    <select id="fWebs" multiple>${grupos.map(([m, l]) => `<optgroup label="${esc(MARCAS[m])}">${l.map(w => `<option value="${w.id_Web}" ${asig.includes(w.id_Web) ? 'selected' : ''}>${esc(w.nombre)}${w.mercado ? ' · ' + esc(w.mercado) : ''}${w.activo ? '' : ' (inactiva)'}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+    }
     const drawer = EV.drawer($('#uDrawer'));
     const tabs = EV.tabs($('#uTabs'), id => { if (id === 'tMx') pintarMatriz(); if (id === 'tMod') pintarModulos(); });
     const SUPER = 'Superadministrador';
@@ -163,6 +175,7 @@
 
     async function cargar() {
         D = await EV.api('/Usuarios/Datos');
+        W = await EV.api('/Usuarios/Webs').catch(() => ({ websListas: false, aviso: 'No se pudieron leer las webs.', webs: [], permisos: {} }));   // CAMBIO 149
         const act = D.usuarios.filter(u => u.activo).length;
         $('#uKpis').innerHTML = [[D.usuarios.length, 'usuarios'], [act, 'activos'], [D.usuarios.length - act, 'desactivados'],
             [D.usuarios.filter(esSuper).length, 'superadministradores'], [D.modulos.length, 'módulos']]
@@ -282,17 +295,19 @@
                 <div id="fSuperNota" class="ui-note info" style="margin:0 0 8px" hidden><i class="bi bi-stars"></i><div>Superadministrador: ve todo, no hace falta marcar.</div></div>
                 <div class="ui-f" style="margin-bottom:4px"><label>Copiar los accesos de…</label><select id="fCopiar"><option value="">— elige un usuario —</option>${D.usuarios.filter(x => x.codigoUsuario !== u.codigoUsuario && !esSuper(x)).map(x => `<option value="${esc(x.userName)}">${esc(x.nombre)} ${esc(x.apellido)} (@@${esc(x.userName)})</option>`).join('')}</select></div>
                 <div id="fMods"></div>
-            </div>`;
+            </div>
+            <div class="us-dsec" id="fWebsSec"><h3><i class="bi bi-globe2"></i> Para qué webs puede cargar</h3><div id="fWebsSuper" class="ui-note info" style="margin:0 0 8px" hidden><i class="bi bi-stars"></i><div>Superadministrador: carga para todas las webs.</div></div><div id="fWebsCaja">${bloqueWebs(u)}</div></div>`;
         $('#fRol').value = u.rol || 'Usuario';
         const pintarMods = () => {
             const s = $('#fRol').value === SUPER;
             const antes = $('#fMods').innerHTML ? marcados() : accesos(u);
-            $('#fMods').innerHTML = bloqueAccesos(antes, s || bloqueado); $('#fSuperNota').hidden = !s; $('#fCopiar').parentElement.hidden = s || bloqueado;
+            $('#fMods').innerHTML = bloqueAccesos(antes, s || bloqueado); $('#fSuperNota').hidden = !s; $('#fWebsSuper').hidden = !s; $('#fWebsCaja').hidden = s; $('#fCopiar').parentElement.hidden = s || bloqueado;
             contar();
         };
         const contar = () => { $('#fCuenta').textContent = $('#fRol').value === SUPER ? 'todo' : `${marcados().length} de ${D.modulos.length}`; };
         pintarMods();
         $('#fRol').onchange = pintarMods;
+        $('#fWebTodas')?.addEventListener('change', () => { $('#fWebsF').hidden = $('#fWebTodas').checked; });   // CAMBIO 149
         $('#fMods').addEventListener('change', contar);
         $('#fMods').addEventListener('click', e => { const b = e.target.closest('[data-todo]'); if (!b) return;
             const cajas = $$(`#fMods .us-mod[data-cat="${CSS.escape(b.dataset.todo)}"] input`), todas = cajas.every(c => c.checked); cajas.forEach(c => c.checked = !todas); contar(); });
@@ -323,8 +338,15 @@
                     Email: $('#fMail').value.trim(), Telefono: $('#fTel').value.trim() || null, Rol: $('#fRol').value, Activo: $('#fAct').checked };
                 const mods = $('#fRol').value === SUPER ? [] : marcados();
                 if (nuevo) { dto.Modulos = mods; if ($('input[name=fPw]:checked').value === 'manual') { dto.Password = $('#fPass').value; if (!dto.Password) throw new Error('Escribe la contraseña o elige crearla automáticamente.'); } }
+                if (W.websListas && !bloqueado && $('#fRol').value !== SUPER && $('#fWebTodas') && !$('#fWebTodas').checked && !$('#fWebs').selectedOptions.length)
+                    throw new Error('Elige al menos una web para la que pueda cargar, o marca «Todas las webs».');   // CAMBIO 149
                 const r = await EV.post('/Usuarios/Guardar', dto);
                 if (!nuevo && !bloqueado && $('#fRol').value !== SUPER) await EV.post('/Usuarios/Accesos', { Usuario: dto.UserName, Modulos: mods });
+                if (W.websListas && !bloqueado && $('#fRol').value !== SUPER && $('#fWebTodas')) {   // CAMBIO 149: para qué webs puede cargar
+                    const todasW = $('#fWebTodas').checked, websSel = todasW ? [] : [...$('#fWebs').selectedOptions].map(o => +o.value);
+                    if (!todasW && !websSel.length) throw new Error('Elige al menos una web para la que pueda cargar, o marca «Todas las webs».');
+                    await EV.post('/Usuarios/GuardarWebs', { Usuario: dto.UserName, Todas: todasW, Webs: websSel });
+                }
                 EV.toast(r.mensaje); drawer.cerrar(); await cargar();
                 if (r.clave) mostrarClave(dto.UserName, dto.Email, r.clave);
             } catch (e) { EV.toast(e.message, 'err'); } finally { b.disabled = false; }

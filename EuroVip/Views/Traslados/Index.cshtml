@@ -162,6 +162,7 @@
     <label class="ui-search"><i class="bi bi-search"></i><input id="trQ" type="search" placeholder="Buscar por nombre, aeropuerto, destino u hotel…" autocomplete="off" /></label>
     <select class="ui-select" id="trOrigen" title="Aeropuerto"><option value="">Todos los aeropuertos</option></select>
     <select class="ui-select" id="trDestino" title="Destino"><option value="">Todos los destinos</option></select>
+    <span id="trWeb" data-dw-filtro></span>   @* CAMBIO 149: ¿para qué web es? *@
     <select class="ui-select" id="trOrden" title="Ordenar">
         <option value="prioridad">Prioridad (como en la web)</option>
         <option value="precio_asc">Precio: menor a mayor</option>
@@ -272,6 +273,9 @@
             <div class="ui-f"><label class="ui-switch"><input type="checkbox" id="edActivo" checked><span class="tr"></span> Activo (sale en la web)</label></div>
         </section>
 
+        <!-- CAMBIO 149 · Multiweb: para qué web es (EuroVIP, GrupoVDT, marcas blancas) -->
+        <div data-quien-la-ve="TRA"></div>
+
         <section class="tr-paso"><h3><span class="n">7</span> Información para el cliente <b class="ui-opc">Opcional</b></h3>
             <div id="edInfo"></div>
         </section>
@@ -334,6 +338,7 @@
     let destinoAeropuerto = '';        // destino del aeropuerto elegido: los hoteles de ese destino salen primero
     let origenNombre = '';             // nombre del aeropuerto elegido (para el nombre y la vista)
     const st = { q: '', origen: '', destino: '', filtro: '', orden: 'prioridad' };
+    let dw = { pasa: () => true, etiqueta: () => '' };   // CAMBIO 149: filtro «Web» y etiquetas (eurovip-destinos.js)
     let plegadas = new Set();
     try { plegadas = new Set(JSON.parse(localStorage.getItem('ev-traslados-plegadas') || '[]')); } catch { }
     const guardarPlegadas = () => { try { localStorage.setItem('ev-traslados-plegadas', JSON.stringify([...plegadas])); } catch { } };
@@ -362,6 +367,7 @@
     function filtrados() {
         const q = st.q.toLowerCase();
         const l = todos.filter(t =>
+            dw.pasa(t.id_Traslado) &&
             (!st.origen || t.id_Estacion_Origen === st.origen) && (!st.destino || t.id_Destino === st.destino) &&
             (!q || [t.nombre, t.id_Estacion_Origen, t.origen_Nombre, t.id_Destino, ...t.hoteles.map(h => h.texto)].some(x => (x || '').toLowerCase().includes(q)) || String(t.id_Traslado) === q) &&
             (st.filtro === '' || (st.filtro === 'activos' && t.activo) || (st.filtro === 'inactivos' && !t.activo) || (st.filtro === 'sinfoto' && !t.imagen) ||
@@ -401,6 +407,7 @@
                 ${EV.codigoInterno(t.codigo)}
                 <div class="tr-tit">${EVPrioridad.estrella(t.peso, true)}<h3>${esc(V.tipos[t.tipo] || t.tipo)}</h3><span class="tr-cat ${esc(t.categoria)}">${esc(V.categorias[t.categoria] || t.categoria)} ${t.vehiculo === 'BUS' || t.vehiculo === 'MINIBUS' ? 'shuttle' : esc((V.vehiculos[t.vehiculo] || '').toLowerCase())}</span></div>
                 ${conAcciones ? `<div class="tr-nom">n.º ${t.id_Traslado} · ${esc(t.nombre)}</div>` : ''}
+                ${conAcciones && t.id_Traslado ? dw.etiqueta(t.id_Traslado) : ''}
                 <div class="tr-feat">
                     <span><i class="bi bi-suitcase2"></i> ${t.maletas} maleta${t.maletas === 1 ? '' : 's'} permitida${t.maletas === 1 ? '' : 's'}</span>
                     <span><i class="bi bi-clock"></i> ${t.duracion_Min ? `${t.duracion_Min} min. duración estimada` : 'Duración sin indicar'}</span>
@@ -553,6 +560,7 @@
 
     function abrir(t, ruta) {
         actual = t || null; fotoNueva = null; quitarFoto = false;
+        window.EVDestinos?.editar('TRA', t ? t.id_Traslado : null);   // CAMBIO 149: para qué web es
         $('#edTitulo').textContent = t ? 'Editar traslado' : 'Nuevo traslado';
         $('#edSub').textContent = t ? `n.º ${t.id_Traslado} · los cambios se guardan al pulsar Guardar` : 'Los campos con * son obligatorios.';
         if (t?.id_Traslado) EVQuien.pintar($('#edSub'), 'traslado', t.id_Traslado); else EVQuien.quitar($('#edSub'));
@@ -708,6 +716,7 @@
 
     // ---------------- inicio ----------------
     function iniciar() {
+        dw = window.EVDestinos?.listado('TRA', { filtro: $('#trWeb'), alCambiar: pintar }) || dw;   // CAMBIO 149
         $('#edCodigo').addEventListener('input', () => $('#edCodInt').innerHTML = EV.codigoInterno($('#edCodigo').value.trim() || null));   // se ve mientras se escribe
         $('#trNuevo').onclick = () => abrir(null);
         $('#trExcel').onclick = () => EVExcel.abrir({ titulo: 'Cargar traslados con Excel', plantilla: '/Traslados/Plantilla', url: '/Traslados/CargarExcel', uno: 'traslado', varios: 'traslados', alTerminar: cargar });

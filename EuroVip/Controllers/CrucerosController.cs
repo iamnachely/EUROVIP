@@ -158,14 +158,18 @@ namespace EuroVip.Controllers
                 return BadRequest(bajo.Respuesta());
             if (await _repo.RepetidoAsync(dto.Titulo, dto.Id_Barco, dto.Id_Crucero) is int otro)
                 return Mal($"Ya existe el crucero «{dto.Titulo}» en ese barco (n.º {otro}).", "Titulo");
+            // CAMBIO 149: «¿Para qué web es?» se revisa ANTES de guardar (permiso del usuario, webs y mercados válidos)
+            var (malWeb, permisoWeb, _) = await HttpContext.RevisarDestinosAsync(dto.Destinos, dto.Id_Crucero is null, "CRU", dto.Id_Crucero);
+            if (malWeb is not null) return Mal(malWeb, "Destinos");
             try
             {
                 var antes = dto.Id_Crucero is int idA ? await _repo.ObtenerAsync(idA) : null;
                 if (dto.Id_Crucero is not null && antes is null) return NotFound(new { mensaje = "Ese crucero ya no existe. Recarga la página." });
                 // guardar + imagen por defecto + tarjetas de la Home: el mismo camino que las cargas de proveedores (CAMBIO 140)
                 var id = await HttpContext.RequestServices.GetRequiredService<GuardadoProductos>().GuardarCruceroAsync(dto, User.Identity?.Name ?? "desconocido");
+                var avisoWeb = await HttpContext.GuardarDestinosAsync("CRU", id, dto.Destinos, permisoWeb, antes is null);   // CAMBIO 149
                 await Auditar(antes is null ? "Crucero_Crear" : "Crucero_Editar", id, new { dto.Titulo, dto.Id_Barco, dto.Noches, salidas = dto.Salidas.Count, cabinas = dto.Cabinas.Count, precios = dto.Precios.Count });
-                return Json(new { ok = true, id, mensaje = antes is null ? $"¡Listo! Se creó «{dto.Titulo}»." : "Cambios guardados." });
+                return Json(new { ok = true, id, mensaje = (antes is null ? $"¡Listo! Se creó «{dto.Titulo}»." : "Cambios guardados.") + avisoWeb });
             }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
             catch (Exception ex)
@@ -176,8 +180,9 @@ namespace EuroVip.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Duplicar(int id)
+        public async Task<IActionResult> Duplicar(int id, int? paraWeb = null, string? paraMercado = null)   // CAMBIO 149: «Duplicar para otra web o mercado»
         {
+            if (await HttpContext.RevisarSepararAsync(paraMercado, paraWeb) is string malSep) return BadRequest(new { mensaje = malSep });
             var c = await _repo.ObtenerAsync(id);
             if (c is null) return NotFound(new { mensaje = "Ese crucero ya no existe." });
             var titulo = c.Titulo + " (copia)";
@@ -186,8 +191,10 @@ namespace EuroVip.Controllers
             c.Codigo_Interno = null;   // el código interno es único: la copia va sin él
             var (nuevo, cats) = await _repo.GuardarAsync(c, User.Identity?.Name ?? "desconocido");
             await _repo.ActualizarInicioAsync(cats);
+            var avisoWeb = await HttpContext.CopiarDestinosAsync("CRU", id, nuevo);   // CAMBIO 149: la copia es para las mismas webs
+            avisoWeb += await HttpContext.SepararDestinosAsync("CRU", id, nuevo, paraMercado, paraWeb);   // CAMBIO 149: solo para esa web o mercado
             await Auditar("Crucero_Duplicar", nuevo, new { de = id, titulo });
-            return Json(new { ok = true, id = nuevo, mensaje = $"Se duplicó como «{titulo}» (desactivado, sin fotos de portada/galería ni PDF). Cámbiale lo que haga falta y actívalo." });
+            return Json(new { ok = true, id = nuevo, mensaje = $"Se duplicó como «{titulo}» (desactivado, sin fotos de portada/galería ni PDF). Cámbiale lo que haga falta y actívalo." + avisoWeb });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
@@ -207,6 +214,7 @@ namespace EuroVip.Controllers
             if (c is null) return NotFound(new { mensaje = "Ese crucero ya no existe." });
             var pdfs = await _repo.PdfsAsync(id);
             var cats = await _repo.EliminarAsync(id) ?? new List<int>();
+            await HttpContext.BorrarDestinosAsync("CRU", new[] { id });   // CAMBIO 149
             var fotos = await _mm.EliminarProductoAsync("CRUCERO", id.ToString());
             foreach (var p in pdfs) ArchivosPdf.Borrar(_cfg, p.Ruta);
             await _repo.ActualizarInicioAsync(cats);

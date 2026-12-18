@@ -7626,3 +7626,19 @@ GO
    tarifa local por persona en la misma moneda. En los parques, precio = tarifa para extranjero. spPortalListarExcursiones devuelve
    es_parque y precio_local al final. No cambia ningún dato existente.
    Script para el 10.10.10.29: Database/EXCURSION_PARQUES_TARIFA_LOCAL_08DIC2026.sql (APLICADO en el 10.10.10.29 el 08/12/2026) */
+
+
+/* ---------- CAMBIO 149: MULTIWEB - un mismo BackOffice carga para varias webs (16/12/2026) ----------
+   Pedido: «que se agregue mercado, id_web y id_empresa … que todo se cargue en esta misma base de datos pero para diferentes
+   web y con el mismo BackOffice … un Tom select en las cargas … y que a los usuarios uno le pueda colocar para qué web
+   pueden cargar». Rama de BackEurovip: feature/multiweb-cargas. Base: TropitoursVDT2 (servidor de desarrollo).
+   - Eurovip.web: lista de webs (EuroVIP Agencias/Freelancers, GrupoVDT de cada país, marcas blancas) con su mercado
+     y su id_empresa (copia de VDTDESA.dbo.RelacionWeb.IdWeb / EmpresaKronos; RelacionWeb no se toca).
+   - Eurovip.usuario_web: para qué webs puede cargar cada usuario. Sin filas = todas (como hoy); id_web 0 = todas.
+   - Cada carga (ofertas, paquetes, circuitos, excursiones, traslados, cruceros) guarda «¿Para qué web es?» en
+     Eurovip.carga_destino con spCargaDestinoGuardar (SPEC-054, ya existe). Sin destinos = la ven todas las webs.
+   No cambia ningún dato existente. Si BackEurovip se publica sin este script, todo sigue cargando «para todas las webs».
+   También usa (ya existen, SPEC-054): spCargaDestinoListar (etiquetas y filtro «Web» de los listados), spCargaDestinoSeparar
+   («Duplicar para otra web o mercado») y fnPortalCargaVisible (filtro «Web» de Consultar ofertas, la misma regla que la web).
+   Los Excel de excursiones y traslados aceptan las columnas opcionales Webs, Mercados y Excluir.
+   Script para TropitoursVDT2: Database/MULTIWEB_CARGAS_TropitoursVDT2_16DIC2026.sql (idempotente; NO aplicado todavía). */

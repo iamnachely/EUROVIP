@@ -1,0 +1,31 @@
+/* CAMBIO 149 · Multiweb: bloque «¿Para qué web es?» de las cargas y etiquetas de los listados (wwwroot/js/eurovip-destinos.js). */
+.dw-box { border: 1px solid var(--ev-line); border-radius: 16px; background: var(--ev-surface-2); padding: 14px 16px; margin: 0 0 14px; }
+.dw-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; color: var(--ev-ink); margin-bottom: 10px; }
+.dw-head > i { color: var(--ev-deep); font-size: 18px; }
+.dw-actual { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.dw-modo { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; font-weight: 600; }
+.dw-modo label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.dw-rapidos { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.dw-mas { margin-top: 6px; }
+.dw-mas > summary { cursor: pointer; color: var(--ev-deep); font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.dw-ayuda { color: var(--ev-muted); font-size: 12px; margin-top: 6px; }
+.dw-nota, .dw-aviso, .dw-bloqueo { border-radius: 12px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
+.dw-nota { background: #E6FBF8; color: var(--ev-ink); }
+.dw-aviso { background: #FFF6E5; color: #7A4B00; }
+.dw-bloqueo { background: #F1F5F9; color: #334155; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dw-tag { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700;
+          background: #E0F7F4; color: var(--ev-deep); white-space: nowrap; margin: 1px 2px 1px 0; }
+.dw-tag.todas { background: #EEF2F5; color: #475569; }
+.dw-tag.fuera { background: #FDECEC; color: #B42318; text-decoration: line-through; }
+/* Listados: etiquetas pequeñas junto al nombre (solo si la carga no es para todas las webs) */
+.dw-tags { display: inline-flex; flex-wrap: wrap; gap: 2px; vertical-align: middle; margin-left: 4px; }
+.dw-tags:empty { display: none; }
+td.co-dest .dw-tags, .ex-cuerpo > .dw-tags, .tr-mid > .dw-tags, .cz-card .dw-tags { display: flex; margin: 4px 0 0; }
+[data-dw-filtro] { display: inline-block; min-width: 190px; }
+#fWeb[data-dw-filtro] { display: block; }
+/* Duplicar para otra web o mercado (dentro del bloque, al editar) */
+.dw-dup { margin-top: 10px; border-top: 1px dashed var(--ev-line); padding-top: 8px; }
+.dw-dup > details > summary { cursor: pointer; color: var(--ev-deep); font-weight: 600; font-size: 13px; }
+.dw-dup > details > summary small { color: var(--ev-muted); font-weight: 400; }
+.dw-dup-c { margin-top: 8px; display: grid; gap: 6px; justify-items: start; }
+.dw-dup-c .ui-f { width: 100%; margin: 0; }

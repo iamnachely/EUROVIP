@@ -32,8 +32,11 @@ namespace EuroVip.Repositories
         private readonly ILogger<CargaCircuitoService> _logger;
         private readonly IProgresoCargas _progreso;
 
-        public CargaCircuitoService(ICircuitoRepository circuitos, ILogger<CargaCircuitoService> logger, IProgresoCargas progreso)
+        private readonly EuroVip.Services.CargaDestinos _destinos;   // CAMBIO 149
+
+        public CargaCircuitoService(ICircuitoRepository circuitos, ILogger<CargaCircuitoService> logger, IProgresoCargas progreso, EuroVip.Services.CargaDestinos destinos)
         {
+            _destinos = destinos;
             _progreso = progreso;
             _circuitos = circuitos;
             _logger = logger;
@@ -302,6 +305,9 @@ namespace EuroVip.Repositories
                     await GuardarDescripcionAsync(cn, tx, codigoServicio, dto.Notas);
                     if (EuroVip.Services.CodigoInterno.Limpiar(dto.CodigoInterno) is string ci && resultado.Ids.Count > 0)
                         await cn.ExecuteAsync("UPDATE Eurovip.servicio SET codigo_interno = @ci WHERE id_servicio IN @ids", new { ci, ids = resultado.Ids }, tx);
+                    // CAMBIO 149: «¿Para qué web es?» de todas las salidas creadas, en la misma transacción (ya revisado y resuelto en el controlador)
+                    if (dto.Destinos is not null)
+                        resultado.NoLeidosWeb = await _destinos.AplicarAsync(cn, tx, "SRV", resultado.Ids, dto.Destinos, EuroVip.Services.CargaDestinos.TodasLasWebs, nueva: false, usuario);
 
                     Avance(91, "Confirmando la carga…");
                     tx.Commit();
@@ -342,6 +348,7 @@ namespace EuroVip.Repositories
             resultado.Servicios = resultado.Ids.Count;
             resultado.Mensaje = $"¡Listo! Se cargaron {resultado.Servicios} salida{(resultado.Servicios == 1 ? "" : "s")} de \"{resultado.Circuito}\"" +
                                 (dto.ConVuelo ? $" con {resultado.Vuelos} vuelos." : " (sin vuelo).");
+            if (!string.IsNullOrEmpty(resultado.NoLeidosWeb)) resultado.Mensaje += " ⚠ «¿Para qué web es?»: " + resultado.NoLeidosWeb;   // CAMBIO 149: nunca dejar datos fuera en silencio
 
             await cn.ExecuteAsync(@"UPDATE Eurovip.Log_Cargas SET estatus = N'Correcto', mensaje = @m, fecha_hora_fin = GETDATE(),
                                            registros_insertados = @n, registros_no_insertados = 0, noches = @noches,

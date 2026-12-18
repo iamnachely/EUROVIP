@@ -111,6 +111,9 @@ namespace EuroVip.Models
     // Solo el título es obligatorio (pedido de la usuaria: "que casi todo sea opcional"); lo vacío se limpia al guardar.
     public class CruceroDto
     {
+        /// <summary>CAMBIO 149: «¿Para qué web es?» (null o sin tocar en una edición = no se cambia).</summary>
+        public DestinoSeleccion? Destinos { get; set; }
+
         public int? Id_Crucero { get; set; }
 
         [Required(ErrorMessage = "Escribe el título del crucero"), StringLength(200, ErrorMessage = "Máximo 200 caracteres")]

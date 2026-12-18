@@ -59,6 +59,19 @@ namespace EuroVip.Repositories
             var dias = f.Dias.Where(d => d is >= 0 and <= 6).Distinct().ToArray();
             if (dias.Length is > 0 and < 7) { w.Add("((DATEPART(WEEKDAY, x.inicio) + @@DATEFIRST - 1) % 7) IN @dias"); p.Add("dias", dias); }
             if (f.ConVuelo is not null) { w.Add("x.conVuelo = @cv"); p.Add("cv", f.ConVuelo.Value); }
+            // CAMBIO 149: solo las que ve esa web o ese mercado (la misma regla que usa la web pública)
+            var web = (f.Web ?? "").Trim();
+            if (web.Length > 2 && web[1] == ':')
+            {
+                var esWeb = web[0] == 'w' && int.TryParse(web[2..], out var idWeb) && idWeb > 0;
+                var mer = web[0] == 'm' && web.Length == 4 ? web[2..].ToUpperInvariant() : null;
+                if (esWeb || mer is not null)
+                {
+                    w.Add(@"EXISTS (SELECT 1 FROM (SELECT COALESCE(@dwMer, (SELECT wb.mercado FROM Eurovip.web wb WHERE wb.id_web = @dwWeb)) AS mer) k
+                                     CROSS APPLY Eurovip.fnPortalCargaVisible('SRV', x.id_servicio, k.mer, @dwWeb) v WHERE v.visible = 1)");
+                    p.Add("dwWeb", esWeb ? int.Parse(web[2..]) : (int?)null); p.Add("dwMer", mer);
+                }
+            }
 
             var sql = @"FROM Eurovip.fnFiltro(@idServicio, 'ES', @idTipo, @moneda, @camp, @prov, @po, @ori, @pd, @des, @ini, @fin, @apD, @apH, @usu, @pD, @pH, @dD, @dH, @aloj, @noc, @act, @cod) x"
                       + (w.Count > 0 ? " WHERE " + string.Join(" AND ", w) : "");

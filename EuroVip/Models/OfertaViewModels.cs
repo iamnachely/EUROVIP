@@ -37,6 +37,9 @@ namespace EuroVip.Models
     /// </summary>
     public class CargaOfertaDto
     {
+        /// <summary>CAMBIO 149: «¿Para qué web es?» (null = las webs del usuario o todas).</summary>
+        public DestinoSeleccion? Destinos { get; set; }
+
         public string Modo { get; set; } = "clasica";
         /// <summary>OFERTA (Solo Hotel, por defecto) o PAQUETES (Paquetes): se guarda en servicio.id_tipo_servicio.</summary>
         public string? Tipo { get; set; }

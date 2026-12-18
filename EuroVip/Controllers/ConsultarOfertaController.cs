@@ -1,5 +1,6 @@
 using EuroVip.Models;
 using EuroVip.Repositories;
+using EuroVip.Services;
 using Microsoft.AspNetCore.Mvc;
 using System.Text;
 
@@ -85,11 +86,24 @@ namespace EuroVip.Controllers
             if (d.Ids.Count == 0) return BadRequest(new { mensaje = "No elegiste ninguna oferta." });
             if (d.Dias is < -365 or > 730) return BadRequest(new { mensaje = "Los días a mover deben estar entre -365 y 730." });
             if (d.Veces > 1 && d.Dias == 0) return BadRequest(new { mensaje = "Para hacer varias copias indica cuántos días separa cada una." });
+            if (await HttpContext.RevisarSepararAsync(d.ParaMercado, d.ParaWeb) is string malSep) return BadRequest(new { mensaje = malSep });   // CAMBIO 149
             try
             {
                 var nuevos = await _repo.DuplicarAsync(d, User.Identity?.Name ?? "eurovip");
+                // CAMBIO 149: «para otra web o mercado» — cada copia (en el orden en que se crearon: original × veces) queda solo para ese destino
+                var avisoWeb = "";
+                if (d.ParaWeb is not null || !string.IsNullOrWhiteSpace(d.ParaMercado))
+                {
+                    var originales = d.Ids.Distinct().ToList(); var veces = Math.Clamp(d.Veces, 1, 52);
+                    var avisos = new List<string>();
+                    for (var i = 0; i < nuevos.Count; i++)
+                        avisos.Add(await HttpContext.SepararDestinosAsync("SRV", originales[Math.Min(i / veces, originales.Count - 1)], nuevos[i], d.ParaMercado, d.ParaWeb));
+                    avisoWeb = avisos.FirstOrDefault(a => a.Contains('⚠')) ?? avisos.FirstOrDefault() ?? "";
+                    var fallos = avisos.Count(a => a.Contains('⚠'));
+                    if (fallos > 1) avisoWeb += $" ({fallos} copias con este aviso)";
+                }
                 await Auditar("Consulta_Duplicar", nuevos, new { origen = d.Ids, d.Id_Campanya, d.Dias, d.Veces, d.Origen });
-                return Json(new { ok = true, nuevos, mensaje = $"Se crearon {nuevos.Count} copia{(nuevos.Count == 1 ? "" : "s")}." });
+                return Json(new { ok = true, nuevos, mensaje = $"Se crearon {nuevos.Count} copia{(nuevos.Count == 1 ? "" : "s")}." + avisoWeb });
             }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
             catch (Exception ex)

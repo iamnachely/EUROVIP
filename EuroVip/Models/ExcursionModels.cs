@@ -53,6 +53,9 @@ namespace EuroVip.Models
     /// <summary>Lo que manda la pantalla al crear o editar.</summary>
     public class ExcursionGuardarDto
     {
+        /// <summary>CAMBIO 149: «¿Para qué web es?» (null o sin tocar en una edición = no se cambia).</summary>
+        public DestinoSeleccion? Destinos { get; set; }
+
         public int? Id_Excursion { get; set; }
 
         [Required(ErrorMessage = "Escribe el nombre de la excursión")]

@@ -77,6 +77,7 @@ builder.Services.AddHostedService<EuroVip.Services.AgenciaProgramadorWorker>();
 builder.Services.AddHostedService<EuroVip.Services.SliderProgramadoWorker>();   // 01/12/2026: activa/desactiva solo los slides con inicio y/o fin
 // CAMBIO 140: cargas de proveedores (revisión, publicación con el mismo guardado de cada pantalla y alta programada)
 builder.Services.AddScoped<EuroVip.Services.GuardadoProductos>();
+builder.Services.AddScoped<EuroVip.Services.CargaDestinos>();   // CAMBIO 149: Multiweb, «¿Para qué web es?» de cada carga y webs por usuario
 builder.Services.AddScoped<EuroVip.Services.ProveedoresCarga>();
 builder.Services.AddScoped<EuroVip.Services.ProveedoresSeguimiento>();   // tablero, seguimiento del día, chats, notas internas y responsable de las cargas
 builder.Services.AddScoped<EuroVip.Services.ProveedoresSolicitudes>();

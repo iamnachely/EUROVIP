@@ -105,6 +105,9 @@ namespace EuroVip.Controllers
                 return BadRequest(new { mensaje = mal, errores = new Dictionary<string, string> { [campo] = mal } });
             if (await Guardado.MinimoExcursionAsync(dto) is { } bajo)   // CAMBIO 139: precio mínimo de la vista Excursiones
                 return BadRequest(bajo.Respuesta());
+            // CAMBIO 149: «¿Para qué web es?» se revisa ANTES de guardar (permiso del usuario, webs y mercados válidos)
+            var (malWeb, permisoWeb, _) = await HttpContext.RevisarDestinosAsync(dto.Destinos, dto.Id_Excursion is null, "EXC", dto.Id_Excursion);
+            if (malWeb is not null) return BadRequest(new { mensaje = malWeb, errores = new Dictionary<string, string> { ["Destinos"] = malWeb } });
 
             try
             {
@@ -112,6 +115,7 @@ namespace EuroVip.Controllers
                 if (dto.Id_Excursion is not null && antes is null) return NotFound(new { mensaje = "Esa excursión ya no existe. Recarga la página." });
                 // guardar + información para el cliente (CAMBIO 130) + imagen por defecto: el mismo camino que las cargas de proveedores (CAMBIO 140)
                 var id = await Guardado.GuardarExcursionAsync(dto);
+                var avisoWeb = await HttpContext.GuardarDestinosAsync("EXC", id, dto.Destinos, permisoWeb, antes is null);   // CAMBIO 149
 
                 // Si cambió el nombre, la foto pasa al nombre nuevo (se relaciona por nombre).
                 var fotoMovida = antes is not null && Archivo(antes.Nombre) != Archivo(dto.Nombre)
@@ -119,7 +123,7 @@ namespace EuroVip.Controllers
 
                 await Auditar(antes is null ? "Excursion_Crear" : "Excursion_Editar", id, new { antes, despues = dto, fotoMovida });
                 var e = await ConImagenAsync((await _repo.ObtenerAsync(id))!);
-                return Json(new { ok = true, id, excursion = e, mensaje = antes is null ? $"¡Listo! Se creó «{dto.Nombre}»." : "Cambios guardados." });
+                return Json(new { ok = true, id, excursion = e, mensaje = (antes is null ? $"¡Listo! Se creó «{dto.Nombre}»." : "Cambios guardados.") + avisoWeb });
             }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
             catch (Exception ex)
@@ -161,13 +165,14 @@ namespace EuroVip.Controllers
                 new() { Nombre = "Descripción", Alias = new[] { "Descripcion" }, Campo = "Descripcion", Tipo = "largo" },
                 new() { Nombre = "Prioridad", Alias = new[] { "Peso" }, Campo = "Peso", Tipo = "numero" },
                 new() { Nombre = "Precio proveedor", Alias = new[] { "Precio del proveedor" }, Campo = "Precio_Proveedor", Tipo = "numero" },
-            }.Concat(CargaExcel.ColumnasInfo()).ToList();   // + Incluye … Oferta especial (opcionales)
+            }.Concat(CargaExcel.ColumnasInfo()).Concat(DestinosExcel.Columnas()).ToList();   // CAMBIO 149: + Webs, Mercados, Excluir (opcionales)   // + Incluye … Oferta especial (opcionales)
         }
 
         /// <summary>Plantilla: hoja «Excursiones» (una fila por excursión) y hoja «Instrucciones» con los destinos que existen.</summary>
         [HttpGet]
         public async Task<IActionResult> Plantilla()
         {
+            var websAyuda = DestinosExcel.Ayuda(await HttpContext.RequestServices.GetRequiredService<CargaDestinos>().WebsAsync()).ToList();   // CAMBIO 149
             using var cn = _aud.Conexion();
             var destinos = (await cn.QueryAsync<(string Destino, string? Pais)>(@"SELECT d.id_destino, ISNULL(p.nombre, d.id_pais) FROM Eurovip.destino d
                 LEFT JOIN Eurovip.pais p ON p.id_pais = d.id_pais AND p.id_idioma = 'ES' WHERE d.id_idioma = 'ES' ORDER BY d.id_destino")).ToList();
@@ -193,6 +198,7 @@ namespace EuroVip.Controllers
                 new object?[] { "Prioridad", "Opcional. 1 sale primero en la web, 2 segundo… Vacío = se ordena por precio." },
                 new object?[] { "Precio proveedor", "Opcional. Precio del proveedor en su web (nuestro precio no cambia)." },
                 CargaExcel.AyudaInfo(2),
+                websAyuda[0], websAyuda[1], websAyuda[2], websAyuda[3],   // CAMBIO 149
                 new object?[] { "", "" },
                 new object?[] { "Destinos válidos", "País" },
             }.Concat(destinos.Select(d => new object?[] { d.Destino, d.Pais })).ToList(), new double[] { 32, 90 });
@@ -219,6 +225,7 @@ namespace EuroVip.Controllers
             List<CatalogoCargas.Proveedor> proveedores; ISet<string> monedas;
             decimal? minimo;   // CAMBIO 139
             using (var cn = _aud.Conexion()) { proveedores = await CatalogoCargas.ProveedoresAsync(cn); monedas = await CatalogoCargas.MonedasAsync(cn); minimo = await PreciosMinimos.ObtenerAsync(cn, PreciosMinimos.Excursiones); }
+            var dx = await DestinosExcel.CrearAsync(HttpContext);   // CAMBIO 149: columnas Webs / Mercados / Excluir
             foreach (var f in filas!)
             {
                 var (idProv, malProv) = CatalogoCargas.BuscarProveedor(f.Texto("Proveedor"), proveedores);
@@ -240,6 +247,8 @@ namespace EuroVip.Controllers
                 if (fila.Mensaje is null && dto.Codigo is not null && !codigos.Add(dto.Codigo)) fila.Mensaje = $"El código «{dto.Codigo}» está repetido en el Excel.";
                 if (CargaExcel.RevisarMinimo(r, fila, PreciosMinimos.Excursiones, minimo, dto.Precio, "Precio", dto.Nombre) is string mMin) { if (fila.Mensaje is null) fila.Columna = "Precio"; fila.Mensaje ??= mMin; }
                 fila.Detalle = $"{dto.Id_Destino} · {(dto.Precio is decimal pr ? $"{dto.Id_Moneda} {pr:N2}" : "sin precio")}" + (dto.Codigo is null ? "" : $" · {dto.Codigo}");
+                EuroVip.Models.DestinoSeleccion? selWeb = null;   // CAMBIO 149
+                if (fila.Mensaje is null) { var (malW, colW, sW) = await dx.LeerAsync(f); if (malW is null) selWeb = sW; else { fila.Mensaje = malW; fila.Columna = colW; } }
                 fila.Nombre = dto.Nombre; fila.Ok = fila.Mensaje is null;
                 if (!fila.Ok || !guardar) continue;
                 try
@@ -248,6 +257,8 @@ namespace EuroVip.Controllers
                     if (dto.Info is { Vacia: false }) using (var cnInfo = _aud.Conexion()) await InfoCliente.GuardarAsync(cnInfo, "Eurovip.servicio_excursion", fila.Id.Value, dto.Info);
                     await PorDefectoAsync(TipoMm, fila.Id.Value, dto.Id_Destino, _img.BuscarArchivo(TipoImagen, Archivo(dto.Nombre)) is not null);
                     r.Guardadas++;
+                    var avisoW = await dx.GuardarAsync("EXC", fila.Id.Value, selWeb);   // CAMBIO 149
+                    if (avisoW.Length > 0) fila.Avisos.Add(avisoW.Trim());
                     await Auditar("Excursion_Crear", fila.Id.Value, new { dto, excel = archivo!.FileName, fila = f.Numero });
                 }
                 catch (Exception ex) { fila.Ok = false; fila.Mensaje = "No se pudo guardar: " + ex.Message; _logger.LogError(ex, "Cargar Excel: excursión fila {Fila}", f.Numero); }
@@ -258,8 +269,9 @@ namespace EuroVip.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Duplicar(int id)
+        public async Task<IActionResult> Duplicar(int id, int? paraWeb = null, string? paraMercado = null)   // CAMBIO 149: «Duplicar para otra web o mercado»
         {
+            if (await HttpContext.RevisarSepararAsync(paraMercado, paraWeb) is string malSep) return BadRequest(new { mensaje = malSep });
             var e = await _repo.ObtenerAsync(id);
             if (e is null) return NotFound(new { mensaje = "Esa excursión ya no existe." });
             var nombre = e.Nombre ?? "Excursión";
@@ -274,8 +286,10 @@ namespace EuroVip.Controllers
             await PorDefectoAsync(TipoMm, nuevo, e.Id_Destino, false);
             using (var cnInfo = _aud.Conexion())   // la copia lleva la misma información para el cliente
                 await InfoCliente.GuardarAsync(cnInfo, "Eurovip.servicio_excursion", nuevo, new InfoClienteDto { Incluye = e.Incluye, No_Incluye = e.No_Incluye, Condiciones = e.Condiciones, Documentacion = e.Documentacion, Importante = e.Importante, Oferta_Especial = e.Oferta_Especial });
+            var avisoWeb = await HttpContext.CopiarDestinosAsync("EXC", id, nuevo);   // CAMBIO 149: la copia es para las mismas webs
+            avisoWeb += await HttpContext.SepararDestinosAsync("EXC", id, nuevo, paraMercado, paraWeb);   // CAMBIO 149: solo para esa web o mercado
             await Auditar("Excursion_Duplicar", nuevo, new { de = id, nombre = copia });
-            return Json(new { ok = true, id = nuevo, excursion = await ConImagenAsync((await _repo.ObtenerAsync(nuevo))!), mensaje = $"Se duplicó como «{copia}». Cámbiale lo que haga falta." });
+            return Json(new { ok = true, id = nuevo, excursion = await ConImagenAsync((await _repo.ObtenerAsync(nuevo))!), mensaje = $"Se duplicó como «{copia}». Cámbiale lo que haga falta." + avisoWeb });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
@@ -284,6 +298,7 @@ namespace EuroVip.Controllers
             var e = await _repo.ObtenerAsync(id);
             if (e is null) return NotFound(new { mensaje = "Esa excursión ya no existe." });
             await _repo.EliminarAsync(id);
+            await HttpContext.BorrarDestinosAsync("EXC", new[] { id });   // CAMBIO 149
             // La foto se borra solo si ninguna otra excursión se llama igual (se relaciona por nombre).
             var otras = (await _repo.ListarAsync()).Any(x => Archivo(x.Nombre) == Archivo(e.Nombre));
             var fotoBorrada = !otras && _img.Eliminar(TipoImagen, Archivo(e.Nombre));

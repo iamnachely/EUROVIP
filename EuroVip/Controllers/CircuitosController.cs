@@ -105,6 +105,7 @@ namespace EuroVip.Controllers
             var c = await _repo.ObtenerAsync(codigo);
             if (c is null) return NotFound(new { mensaje = "No encontramos ese circuito." });
             await _repo.EliminarAsync(codigo);
+            await HttpContext.BorrarDestinosAsync("SRV", c.Salidas.Select(s => s.Id_Servicio));   // CAMBIO 149: las webs de sus salidas
             var fotos = await _mm.EliminarProductoAsync("CIRCUITO", c.Nombre);   // portada, intermedia y galería (Eurovip.multimedia)
             await Auditar("Circuito_Eliminar", new { c.Codigo, c.Nombre, Salidas = c.Salidas.Count, fotos });
             return Json(new { ok = true, mensaje = $"\"{c.Nombre}\" se eliminó" + (c.Salidas.Count > 0 ? $" junto con {c.Salidas.Count} salidas." : ".") });
@@ -160,6 +161,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> EliminarSalida(int id)
         {
             await _repo.EliminarSalidaAsync(id);
+            await HttpContext.BorrarDestinosAsync("SRV", new[] { id });   // CAMBIO 149
             await Auditar("Circuito_SalidaEliminar", new { id }, id);
             return Json(new { ok = true, mensaje = $"Salida #{id} eliminada." });
         }

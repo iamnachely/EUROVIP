@@ -68,6 +68,9 @@ namespace EuroVip.Models
     /// <summary>Lo que manda la pantalla al crear o editar.</summary>
     public class TrasladoGuardarDto
     {
+        /// <summary>CAMBIO 149: «¿Para qué web es?» (null o sin tocar en una edición = no se cambia).</summary>
+        public DestinoSeleccion? Destinos { get; set; }
+
         public int? Id_Traslado { get; set; }
 
         [Required(ErrorMessage = "Escribe el nombre del traslado"), StringLength(150, ErrorMessage = "Máximo 150 caracteres")]

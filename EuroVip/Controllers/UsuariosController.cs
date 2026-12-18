@@ -99,6 +99,7 @@ namespace EuroVip.Controllers
                 return Mal("Tiene que quedar al menos un Superadministrador activo.");
 
             await _repo.ActualizarAsync(u, antes.UserName);
+            await Destinos.RenombrarUsuarioAsync(antes.UserName, u.UserName);   // CAMBIO 149: sus webs lo siguen
             if (soyYo)
             {
                 HttpContext.Session.SetString("NombreUsuario", $"{u.Nombre} {u.Apellido}");
@@ -147,8 +148,37 @@ namespace EuroVip.Controllers
             if (Roles.EsSuper(u.Rol) && !Yo.EsSuper) return Mal("Solo un Superadministrador puede borrar a un Superadministrador.");
             if (Roles.EsSuper(u.Rol) && await _repo.SuperActivosAsync(id) == 0) return Mal("Tiene que quedar al menos un Superadministrador activo.");
             await _repo.EliminarAsync(id, u.UserName);
+            await Destinos.BorrarUsuarioAsync(u.UserName);   // CAMBIO 149
             await Auditar("Usuario_Eliminar", new { id, u.UserName, u.Email, u.Rol });
             return Json(new { ok = true, mensaje = $"Usuario {u.UserName} eliminado." });
+        }
+
+        // ---------------- CAMBIO 149: para qué webs puede cargar ----------------
+        private EuroVip.Services.CargaDestinos Destinos => HttpContext.RequestServices.GetRequiredService<EuroVip.Services.CargaDestinos>();
+
+        [HttpGet]
+        public async Task<IActionResult> Webs()
+        {
+            var (_, websListas) = await Destinos.DisponibleAsync();
+            return Json(new { websListas, aviso = websListas ? null : EuroVip.Services.CargaDestinos.FaltaScript, webs = await Destinos.WebsAsync(false), permisos = await Destinos.PermisosTodosAsync() });
+        }
+
+        /// <summary>Webs para las que puede cargar un usuario. Todas = sin límite (como hasta ahora).</summary>
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> GuardarWebs([FromBody] UsuarioWebsDto d)
+        {
+            var u = (await _repo.ListarAsync()).FirstOrDefault(x => string.Equals(x.UserName, d?.Usuario, StringComparison.OrdinalIgnoreCase));
+            if (d is null || u is null) return NotFound(new { mensaje = "No encontramos ese usuario." });
+            if (Roles.EsSuper(u.Rol) && !Yo.EsSuper) return Mal("Solo un Superadministrador puede cambiar a un Superadministrador.");
+            var catalogo = (await Destinos.WebsAsync(false)).Select(w => w.Id_Web).ToHashSet();
+            var webs = (d.Webs ?? new()).Where(w => w > 0).Distinct().ToList();
+            var raras = webs.Where(w => !catalogo.Contains(w)).ToList();
+            if (raras.Count > 0) return Mal("Web que no está en la lista: " + string.Join(", ", raras) + ".");
+            if (!d.Todas && webs.Count == 0) return Mal("Elige al menos una web, o marca «Todas las webs».");
+            try { await Destinos.GuardarPermisoAsync(u.UserName, d.Todas, webs, YoUser); }
+            catch (InvalidOperationException ex) { return Mal(ex.Message); }
+            await Auditar("Usuario_Webs", new { u.UserName, d.Todas, webs });
+            return Json(new { ok = true, mensaje = d.Todas ? $"{u.UserName} puede cargar para todas las webs." : $"{u.UserName} puede cargar para {webs.Count} web(s)." });
         }
 
         // ---------------- accesos ----------------

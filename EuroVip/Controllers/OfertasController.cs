@@ -112,6 +112,7 @@ namespace EuroVip.Controllers
         {
             if (ids is null || ids.Count == 0) return BadRequest(new { mensaje = "No elegiste ninguna oferta." });
             var n = await _repo.EliminarAsync(ids);
+            await HttpContext.BorrarDestinosAsync("SRV", ids);   // CAMBIO 149: sus webs también
             await Auditar("Oferta_Eliminar", ids, new { ids });
             return Json(new { ok = true, mensaje = $"Se eliminaron {n} oferta{(n == 1 ? "" : "s")}." });
         }

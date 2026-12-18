@@ -373,6 +373,7 @@
         <label class="ui-search"><i class="bi bi-search"></i><input id="czQ" type="search" placeholder="Buscar por título, barco, puerto, código…" autocomplete="off" /></label>
         <select class="ui-select" id="czNaviera" title="Naviera"><option value="">Todas las navieras</option></select>
         <select class="ui-select" id="czCategoria" title="Categoría"><option value="">Todas las categorías</option></select>
+        <span id="czWeb" data-dw-filtro></span>   @* CAMBIO 149: ¿para qué web es? *@
         <select class="ui-select" id="czOrden" title="Ordenar">
             <option value="prioridad">Prioridad (como en la web)</option>
             <option value="fecha">Próxima salida</option>
@@ -410,6 +411,7 @@
         </div>
     </div>
     <div class="ui-db" id="edCuerpo">
+        <div data-quien-la-ve="CRU"></div>   @* CAMBIO 149 · Multiweb: para qué web es (se ve en todos los pasos) *@
         <section class="ui-pane on" id="eDatos"></section>
         <section class="ui-pane" id="eFotos"></section>
         <section class="ui-pane" id="eItin"></section>
@@ -483,6 +485,7 @@
     let fotosMontadas = false;          // componente de fotos (crucero ya guardado)
     let P = { PORTADA: null, INTERMEDIA: null, GALERIA: [] };   // fotos elegidas en un crucero nuevo: se suben al guardar
     const st = { q: '', naviera: '', categoria: '', filtro: '', orden: 'prioridad' };
+    let dw = { pasa: () => true, etiqueta: () => '' };   // CAMBIO 149: filtro «Web» y etiquetas (eurovip-destinos.js)
     const CATS = ['INTERIOR', 'EXTERIOR', 'BALCON', 'SUITE'];
     const CAT_CORTO = { INTERIOR: 'Interior', EXTERIOR: 'Exterior', BALCON: 'Balcón', SUITE: 'Suite' };
     const IMG_OK = /^image\/(jpeg|png|webp)$/;
@@ -511,6 +514,7 @@
     function filtrados() {
         const q = st.q.toLowerCase();
         const l = D.cruceros.filter(c =>
+            dw.pasa(c.id_Crucero) &&
             (!st.naviera || String(c.id_Naviera) === st.naviera) &&
             (!st.categoria || (c.ids_Categoria || '').split(',').includes(st.categoria)) &&
             (!q || [c.titulo, c.barco, c.naviera, c.puerto_Salida, c.puerto_Llegada, c.codigo, c.itinerario, c.categorias].some(x => (x || '').toLowerCase().includes(q)) || String(c.id_Crucero) === q) &&
@@ -547,6 +551,7 @@
             <div style="min-width:0">
                 ${EV.codigoInterno(c.codigo_Interno)}
                 <h3>${c.peso ? EVPrioridad.estrella(c.peso, true) + ' ' : ''}${esc(c.titulo)}</h3>
+                ${dw.etiqueta(c.id_Crucero)}
                 <dl class="cz-dl">
                     <dt>Fecha</dt><dd>${c.proxima_Salida ? fechaTxt(c.proxima_Salida) + (c.salidas_Futuras > 1 ? ` <small style="color:var(--ev-muted)">(+${c.salidas_Futuras - 1} fechas)</small>` : '') : '<span style="color:#B54708">Sin fechas a la venta</span>'}</dd>
                     <dt>Duración</dt><dd>${c.noches ? `${c.noches + 1} días · ${c.noches} noches` : '—'}</dd>
@@ -680,6 +685,7 @@
         tarSel = C.tarifas[0]?.clave || null;
         fotosMontadas = false; P = { PORTADA: null, INTERMEDIA: null, GALERIA: [] }; $('#eFotos').innerHTML = '';
         $('#edTitulo').textContent = id ? C.titulo : 'Nuevo crucero';
+        window.EVDestinos?.editar("CRU", id || null);   // CAMBIO 149
         $('#edSub').textContent = id ? `n.º ${C.id_Crucero}` : 'Solo el título es obligatorio. Lo demás, cuando lo tengas.';
         if (id) EVQuien.pintar($('#edSub'), 'crucero', C.id_Crucero); else EVQuien.quitar($('#edSub'));
         $('#edCodInt').innerHTML = id ? EV.codigoInterno(C.codigo_Interno) : '';   // código interno en rojo bajo el título
@@ -1372,6 +1378,7 @@
 
     // ===================== EVENTOS =====================
     function iniciar() {
+        dw = window.EVDestinos?.listado('CRU', { filtro: $('#czWeb'), alCambiar: pintar }) || dw;   // CAMBIO 149
         $('#czNuevo').onclick = () => abrir(null);
         $('#czQ').addEventListener('input', EV.debounce(e => { st.q = e.target.value.trim(); pintar(); }, 200));
         $('#czNaviera').onchange = e => { st.naviera = e.target.value; pintar(); };

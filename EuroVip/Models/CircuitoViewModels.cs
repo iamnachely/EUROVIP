@@ -236,6 +236,9 @@ namespace EuroVip.Models
     /// </summary>
     public class CargaCircuitoDto
     {
+        /// <summary>CAMBIO 149: «¿Para qué web es?» (null = las webs del usuario o todas).</summary>
+        public DestinoSeleccion? Destinos { get; set; }
+
         public string Modo { get; set; } = "clasica";
 
         /// <summary>Circuito existente (código). Si viene NuevoCircuito se crea primero.</summary>
@@ -276,6 +279,8 @@ namespace EuroVip.Models
         public List<int> Ids { get; set; } = new();
         public int Vuelos { get; set; }
         public int LogId { get; set; }
+        /// <summary>CAMBIO 149: lo que «¿Para qué web es?» no pudo leer (se enseña al usuario). Null = todo bien.</summary>
+        public string? NoLeidosWeb { get; set; }
     }
 
     // ======================= EXCEL =======================

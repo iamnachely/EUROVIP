@@ -40,6 +40,7 @@ namespace EuroVip.Controllers
         {
             var errores = ErroresModelo();
             if (errores.Count == 0) errores = await _carga.ValidarAsync(dto);
+            if ((await HttpContext.RevisarDestinosAsync(dto.Destinos, nueva: true)).Error is string malWeb) errores.Insert(0, malWeb);   // CAMBIO 149
             return Json(new { ok = errores.Count == 0, errores, servicios = dto.Hoteles.Sum(h => h.Salidas.Count) * Math.Max(1, dto.Campanyas.Count), precioMinimo = _carga.PrecioMinimo?.Info(), precioMinimoLista = _carga.PrecioMinimo?.Lista });
         }
 
@@ -61,6 +62,10 @@ namespace EuroVip.Controllers
         {
             var errores = ErroresModelo();
             if (errores.Count > 0) return BadRequest(new { mensaje = errores[0], errores });
+            // CAMBIO 149: «¿Para qué web es?» se revisa antes de guardar y viaja ya resuelto (la carga puede ir en segundo plano)
+            var (malWeb, permisoWeb, _) = await HttpContext.RevisarDestinosAsync(dto.Destinos, nueva: true);
+            if (malWeb is not null) return BadRequest(new { mensaje = malWeb, errores = new List<string> { malWeb } });
+            dto.Destinos = EuroVip.Services.CargaDestinos.Resolver(dto.Destinos, permisoWeb, nueva: true);
             var usuario = User.Identity?.Name ?? "eurovip";
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
             var navegador = Request.Headers.UserAgent.ToString();

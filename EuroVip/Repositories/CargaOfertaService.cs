@@ -31,8 +31,11 @@ namespace EuroVip.Repositories
         private readonly ILogger<CargaOfertaService> _logger;
         private readonly IProgresoCargas _progreso;
 
-        public CargaOfertaService(ICircuitoRepository db, IOfertaRepository ofertas, ILogger<CargaOfertaService> logger, IProgresoCargas progreso)
+        private readonly EuroVip.Services.CargaDestinos _destinos;   // CAMBIO 149
+
+        public CargaOfertaService(ICircuitoRepository db, IOfertaRepository ofertas, ILogger<CargaOfertaService> logger, IProgresoCargas progreso, EuroVip.Services.CargaDestinos destinos)
         {
+            _destinos = destinos;
             _progreso = progreso;
             _db = db;
             _ofertas = ofertas;
@@ -272,6 +275,9 @@ namespace EuroVip.Repositories
                     await CargaCircuitoService.GuardarDescripcionAsync(cn, tx, codigo, dto.Notas);
                     if (EuroVip.Services.CodigoInterno.Limpiar(dto.CodigoInterno) is string ci && r.Ids.Count > 0)
                         await cn.ExecuteAsync("UPDATE Eurovip.servicio SET codigo_interno = @ci WHERE id_servicio IN @ids", new { ci, ids = r.Ids }, tx);
+                    // CAMBIO 149: «¿Para qué web es?» de todas las ofertas creadas, en la misma transacción (ya revisado y resuelto en el controlador)
+                    if (dto.Destinos is not null)
+                        r.NoLeidosWeb = await _destinos.AplicarAsync(cn, tx, "SRV", r.Ids, dto.Destinos, EuroVip.Services.CargaDestinos.TodasLasWebs, nueva: false, usuario);
                     Avance(91, "Confirmando la carga…");
                     tx.Commit();
                 }
@@ -295,6 +301,7 @@ namespace EuroVip.Repositories
             r.Ok = true;
             r.Servicios = r.Ids.Count;
             r.Mensaje = $"¡Listo! Se cargaron {r.Servicios} {palabra}{(r.Servicios == 1 ? "" : "s")} de {r.Circuito}" + (dto.ConVuelo ? $" con {r.Vuelos} vuelos." : " (sin vuelo).");
+            if (!string.IsNullOrEmpty(r.NoLeidosWeb)) r.Mensaje += " ⚠ «¿Para qué web es?»: " + r.NoLeidosWeb;   // CAMBIO 149: nunca dejar datos fuera en silencio
             await cn.ExecuteAsync(@"UPDATE Eurovip.Log_Cargas SET estatus = N'Correcto', mensaje = @m, fecha_hora_fin = GETDATE(), registros_insertados = @n, registros_no_insertados = 0 WHERE id = @logId",
                 new { m = r.Mensaje, n = r.Servicios, logId });
             return (r, new List<string>());

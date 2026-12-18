@@ -146,6 +146,7 @@
 <div class="ui-toolbar">
     <label class="ui-search"><i class="bi bi-search"></i><input id="exQ" type="search" placeholder="Buscar por nombre o descripción…" autocomplete="off" /></label>
     <select class="ui-select" id="exDestino" title="Destino"><option value="">Todos los destinos</option></select>
+    <span id="exWeb" data-dw-filtro></span>   @* CAMBIO 149: ¿para qué web es? *@
     <select class="ui-select" id="exOrden" title="Ordenar">
         <option value="nombre">Nombre (A-Z)</option>
         <option value="prioridad">Prioridad (como en la web)</option>
@@ -226,6 +227,9 @@
             <div class="ui-f"><label>Así se verá</label><div class="ex-prev-desc" id="edVista"><span style="color:var(--ev-muted)">Sin descripción.</span></div></div>
         </div>
 
+        <!-- CAMBIO 149 · Multiweb: para qué web es (EuroVIP, GrupoVDT, marcas blancas) -->
+        <div data-quien-la-ve="EXC"></div>
+
         <!-- 4. Información para el cliente: Incluye, No incluye… una por fila (componente común) -->
         <div class="ui-sec">
             <div class="ui-sec-t"><span>4</span> Información para el cliente <b class="ui-opc">Opcional</b></div>
@@ -289,6 +293,7 @@ const EX = (() => {
     try { plegadas = new Set(JSON.parse(localStorage.getItem('ev-excursiones-plegadas') || '[]')); } catch { }
     const guardarPlegadas = () => { try { localStorage.setItem('ev-excursiones-plegadas', JSON.stringify([...plegadas])); } catch { } };
     const st = { q: '', destino: '', filtro: '', orden: 'prioridad', vista: 'tarjetas', tipo: 'excursiones' };
+    let dw = { pasa: () => true, etiqueta: () => '' };   // CAMBIO 149: filtro «Web» y etiquetas (eurovip-destinos.js)
     try { st.vista = localStorage.getItem('ev-excursiones-vista') || 'tarjetas'; } catch { }
 
     const precio = (v, m) => v == null ? '—' : `${EV.simbolo(m || 'DOP')} ${EV.fmt(v, Number(v) % 1 ? 2 : 0)}`;
@@ -332,6 +337,7 @@ const EX = (() => {
     function filtradas() {
         const q = st.q.toLowerCase();
         let l = delTab().filter(x =>
+            dw.pasa(x.id_Excursion) &&
             (!st.destino || x.id_Destino === st.destino) &&
             (!q || (x.nombre || '').toLowerCase().includes(q) || (x.descripcion || '').toLowerCase().includes(q) || String(x.id_Excursion) === q) &&
             (st.filtro === '' || (st.filtro === 'sinfoto' && !x.imagen) || (st.filtro === 'sindesc' && sinTexto(x.descripcion)) ||
@@ -401,7 +407,7 @@ const EX = (() => {
             ? `<div class="ui-table-wrap"><table class="ui-table ex-tabla"><thead><tr><th></th><th>Excursión</th><th class="num">${st.tipo === 'parques' ? 'Tarifas' : 'Precio'}</th><th>Cancelable</th><th style="width:150px"></th></tr></thead><tbody>
                 ${lista.map(x => `<tr data-id="${x.id_Excursion}" data-accion="ver">
                     <td class="img">${x.imagen ? `<img src="${esc(x.imagen)}" alt="" loading="lazy">` : '<span></span>'}</td>
-                    <td>${EV.codigoInterno(x.codigo, true)}${EVPrioridad.estrella(x.peso)} <b>${esc(x.nombre)}</b>${x.proveedor ? ` <span class="ex-chip"><i class="bi bi-building"></i> ${esc(x.proveedor)}</span>` : ''}${!x.imagen ? ' <span class="ex-chip av">Sin foto</span>' : ''}${sinTexto(x.descripcion) ? ' <span class="ex-chip av">Sin descripción</span>' : ''}</td>
+                    <td>${EV.codigoInterno(x.codigo, true)}${EVPrioridad.estrella(x.peso)} <b>${esc(x.nombre)}</b>${dw.etiqueta(x.id_Excursion)}${x.proveedor ? ` <span class="ex-chip"><i class="bi bi-building"></i> ${esc(x.proveedor)}</span>` : ''}${!x.imagen ? ' <span class="ex-chip av">Sin foto</span>' : ''}${sinTexto(x.descripcion) ? ' <span class="ex-chip av">Sin descripción</span>' : ''}</td>
                     <td class="num">${x.es_Parque ? `<b>${precio(x.precio, x.id_Moneda)}</b> <small>extranjero</small><br><b>${precio(x.precio_Local, x.id_Moneda)}</b> <small>local</small>` : `<b>${precio(x.precio, x.id_Moneda)}</b>`}${x.precio_Proveedor ? '<br>' + EVPrioridad.proveedor(x.precio, x.precio_Proveedor) : ''}</td>
                     <td>${x.cancelable ? '<span class="ex-chip ok">Sí</span>' : '<span class="ex-chip no">No</span>'}</td>
                     <td style="text-align:right;white-space:nowrap">${acciones(x)}</td></tr>`).join('')}
@@ -413,6 +419,7 @@ const EX = (() => {
                 <div class="ex-cuerpo">
                     ${EV.codigoInterno(x.codigo)}
                     <h3>${esc(x.nombre)}</h3>
+                    ${dw.etiqueta(x.id_Excursion)}
                     ${x.precio_Proveedor ? `<div>${EVPrioridad.proveedor(x.precio, x.precio_Proveedor)}</div>` : ''}
                     <div class="ex-chips">
                         ${x.es_Parque ? '<span class="ex-chip parque"><i class="bi bi-ticket-perforated"></i> Parque</span>' : ''}
@@ -499,6 +506,7 @@ const EX = (() => {
 
     function abrir(x, destinoInicial, parque) {
         actual = x || null; fotoNueva = null; quitarFoto = false;
+        window.EVDestinos?.editar('EXC', x ? x.id_Excursion : null);   // CAMBIO 149: para qué web es
         const esParque = x ? !!x.es_Parque : !!parque;
         $('#edTitulo').textContent = x ? (esParque ? 'Editar parque' : 'Editar excursión') : (esParque ? 'Nuevo parque temático o de aventura' : 'Nueva excursión');
         $('#edSub').textContent = x ? `n.º ${x.id_Excursion} · los cambios se guardan al pulsar Guardar` : 'Los campos con * son obligatorios.';
@@ -641,6 +649,7 @@ const EX = (() => {
 
     // ---------------- inicio ----------------
     function iniciar() {
+        dw = window.EVDestinos?.listado('EXC', { filtro: $('#exWeb'), alCambiar: pintar }) || dw;   // CAMBIO 149
         $('#exNueva').onclick = () => abrir(null);
         $('#exNuevoParque').onclick = () => abrir(null, null, true);
         $('#edCodigo').addEventListener('input', () => $('#edCodInt').innerHTML = EV.codigoInterno($('#edCodigo').value.trim() || null));   // se ve mientras se escribe

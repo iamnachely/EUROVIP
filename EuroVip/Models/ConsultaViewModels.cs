@@ -31,6 +31,7 @@ namespace EuroVip.Models
         public int? Mes { get; set; }                  // mes de entrada 1-12
         public List<int> Dias { get; set; } = new();   // día de la semana de entrada 0=domingo … 6=sábado
         public bool? ConVuelo { get; set; }
+        public string? Web { get; set; }               // CAMBIO 149: «w:5» = las que ve esa web · «m:ES» = las que ve ese mercado (regla de fnPortalCargaVisible)
         public bool Pasadas { get; set; }              // incluir entradas ya pasadas
         public string Orden { get; set; } = "inicio";  // inicio · precio · destino · recientes
         public int Pagina { get; set; } = 1;
@@ -114,6 +115,8 @@ namespace EuroVip.Models
         public string? PaisOrigen { get; set; }
         public string? Origen { get; set; }
         public string? EstacionOrigen { get; set; }
+        public int? ParaWeb { get; set; }              // CAMBIO 149: la copia solo para esa web (la original deja de verse allí)
+        public string? ParaMercado { get; set; }       // CAMBIO 149: … o solo para ese mercado
     }
 
     public class ConsultaTasaDto
