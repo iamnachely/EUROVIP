@@ -32,6 +32,8 @@ namespace EuroVip.Models
         public List<int> Dias { get; set; } = new();   // día de la semana de entrada 0=domingo … 6=sábado
         public bool? ConVuelo { get; set; }
         public string? Web { get; set; }               // CAMBIO 149: «w:5» = las que ve esa web · «m:ES» = las que ve ese mercado (regla de fnPortalCargaVisible)
+        /// <summary>CAMBIO 150: condición «solo sus cargas» que pone el servidor para un usuario limitado (nunca viene del navegador).</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public string? SoloMias { get; set; }
         public bool Pasadas { get; set; }              // incluir entradas ya pasadas
         public string Orden { get; set; } = "inicio";  // inicio · precio · destino · recientes
         public int Pagina { get; set; } = 1;

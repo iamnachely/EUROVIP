@@ -144,6 +144,34 @@
                 </div>
             </header>
 
+            @* CAMBIO 150: un usuario con webs asignadas ve SIEMPRE, arriba, de qué webs son los datos que está viendo (y que solo ve esos). *@
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                var permWebs = await EuroVip.Services.CargaDestinosHttp.PermisoWebsAsync(Context);
+                if (!permWebs.Todas)
+                {
+                    var websVisibles = (await ((EuroVip.Services.CargaDestinos)Context.RequestServices.GetService(typeof(EuroVip.Services.CargaDestinos))!).WebsAsync(false))
+                        .Where(w => permWebs.Webs.Contains(w.Id_Web)).OrderBy(w => w.Orden).ThenBy(w => w.Nombre).ToList();
+                    <div class="ev-webvista" role="status" aria-live="polite">
+                        <i class="bi bi-globe2 ev-webvista-ico" aria-hidden="true"></i>
+                        <div class="ev-webvista-txt">
+                            <strong>Estás viendo solo los datos de @(websVisibles.Count == 1 ? "la web" : "tus webs"):</strong>
+                            <span class="ev-webvista-chips">
+                                @foreach (var w in websVisibles)
+                                {
+                                    <span class="ev-webvista-chip" title="Web @w.Id_Web@(string.IsNullOrEmpty(w.Mercado) ? "" : " · mercado " + w.Mercado)">@w.Nombre</span>
+                                }
+                                @if (websVisibles.Count == 0)
+                                {
+                                    <span class="ev-webvista-chip">Ninguna web asignada</span>
+                                }
+                            </span>
+                            <small>Lo que cargas y ves aquí es solo para @(websVisibles.Count == 1 ? "esa web" : "esas webs"). Las cargas de otras webs no te aparecen.</small>
+                        </div>
+                    </div>
+                }
+            }
+
             @RenderBody()
         </main>
     </div>

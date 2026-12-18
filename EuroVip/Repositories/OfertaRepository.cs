@@ -14,7 +14,7 @@ namespace EuroVip.Repositories
         Task<int> EstadoHotelAsync(int aloj, string? tipo, int? idEstado);
         Task<string?> ContenedorHotelAsync(int aloj, string? tipo, int? idContenedor);
         Task<IEnumerable<OfertaItem>> CalendarioAsync(int hotel, OfertaFiltro f);
-        Task<OfertaEstadisticas> EstadisticasAsync(string? tipo = null);
+        Task<OfertaEstadisticas> EstadisticasAsync(string? tipo = null, string? soloMias = null);
         Task<OfertaDetalle?> ObtenerAsync(int id);
         Task<string?> EditarAsync(OfertaEditarDto dto);
         Task<int> LoteAsync(OfertaLoteDto dto);
@@ -199,12 +199,13 @@ namespace EuroVip.Repositories
             if (f.Vuelo == 0) where.Add("v.id_servicio IS NULL");
             if (f.Desde is not null) { where.Add("sd.desde >= @desde"); p.Add("desde", f.Desde.Value.Date); }
             if (f.Hasta is not null) { where.Add("sd.desde <= @hasta"); p.Add("hasta", f.Hasta.Value.Date); }
+            if (!string.IsNullOrEmpty(f.SoloMias)) where.Add(f.SoloMias);   // CAMBIO 150: usuario limitado = solo sus cargas
             if (!f.Pasadas && f.Desde is null) where.Add("sd.desde >= CAST(GETDATE() AS date)");
             p.Add("tipos", new[] { TipoDe(f.Tipo) });
             return where.Count > 0 ? " AND " + string.Join(" AND ", where) : "";
         }
 
-        public async Task<OfertaEstadisticas> EstadisticasAsync(string? tipo = null)
+        public async Task<OfertaEstadisticas> EstadisticasAsync(string? tipo = null, string? soloMias = null)   // CAMBIO 150: soloMias = condición de usuario limitado
         {
             using var cn = _db.Conexion();
             return await cn.QuerySingleAsync<OfertaEstadisticas>($@"
@@ -214,7 +215,7 @@ namespace EuroVip.Repositories
                        COUNT(DISTINCT a.id_alojamiento) AS Hoteles,
                        ISNULL(SUM(CASE WHEN v.id_servicio IS NOT NULL THEN 1 ELSE 0 END), 0) AS ConVuelo,
                        MIN(CASE WHEN s.activo = 1 AND sd.desde >= CAST(GETDATE() AS date) THEN Eurovip.fnPrecioWeb(s.id_servicio) END) AS PrecioDesde
-                {Base}", new { tipos = TiposDe(tipo) });
+                {Base}{(string.IsNullOrEmpty(soloMias) ? "" : " AND " + soloMias)}", new { tipos = TiposDe(tipo) });
         }
 
         public async Task<OfertaDetalle?> ObtenerAsync(int id)

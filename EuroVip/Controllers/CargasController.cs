@@ -1,4 +1,5 @@
 using EuroVip.Repositories;
+using EuroVip.Services;
 using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using System.Text;
@@ -13,11 +14,15 @@ namespace EuroVip.Controllers
 
         public IActionResult Index() => View();
 
+        // CAMBIO 150: un usuario con webs asignadas solo ve sus propias cargas; null = las ve todas, como siempre.
+        private async Task<string?> SoloYo() => (await HttpContext.PermisoWebsAsync()).Todas ? null : User.Identity?.Name ?? "";
+
         [HttpGet]
         public async Task<IActionResult> Listar([FromQuery] CargaFiltro f)
         {
+            f.SoloUsuario = await SoloYo();   // CAMBIO 150
             var (items, total) = await _repo.CargasAsync(f);
-            var kpis = await _repo.CargaKpisAsync();
+            var kpis = await _repo.CargaKpisAsync(f.SoloUsuario);
             var tipos = await _repo.TiposCargaAsync();
             return Json(new { items, total, pagina = Math.Max(1, f.Pagina), tam = Math.Clamp(f.Tam, 10, 100), kpis, tipos });
         }
@@ -27,6 +32,8 @@ namespace EuroVip.Controllers
         {
             var carga = await _repo.CargaAsync(id);
             if (carga is null) return NotFound(new { mensaje = "No encontramos esa carga." });
+            if (await SoloYo() is string yo && !string.Equals(carga.Usuario, yo, StringComparison.OrdinalIgnoreCase))   // CAMBIO 150
+                return NotFound(new { mensaje = "Esa carga es de otro usuario: solo puedes ver las tuyas." });
             var salidas = string.IsNullOrWhiteSpace(carga.Codigo_Oferta) ? Enumerable.Empty<SalidaReporte>() : await _repo.SalidasDeCargaAsync(carga.Codigo_Oferta);
             return Json(new { carga, salidas });
         }
@@ -35,6 +42,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Exportar([FromQuery] CargaFiltro f)
         {
             f.Pagina = 1; f.Tam = 100;
+            f.SoloUsuario = await SoloYo();   // CAMBIO 150
             var todas = new List<CargaLog>();
             while (true)
             {

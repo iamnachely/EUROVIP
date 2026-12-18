@@ -29,3 +29,14 @@ td.co-dest .dw-tags, .ex-cuerpo > .dw-tags, .tr-mid > .dw-tags, .cz-card .dw-tag
 .dw-dup > details > summary small { color: var(--ev-muted); font-weight: 400; }
 .dw-dup-c { margin-top: 8px; display: grid; gap: 6px; justify-items: start; }
 .dw-dup-c .ui-f { width: 100%; margin: 0; }
+
+/* CAMBIO 150 · aviso fijo «Estás viendo solo los datos de…» para un usuario con webs asignadas */
+.ev-webvista { position: sticky; top: 0; z-index: 30; display: flex; align-items: flex-start; gap: 12px; margin: 0 0 16px;
+    padding: 12px 16px; border-radius: 12px; border: 1px solid #f0b429; border-left: 6px solid #e8890c;
+    background: linear-gradient(90deg, #fff4dc, #fffaf0); color: #5a3b00; box-shadow: 0 2px 8px rgba(232, 137, 12, .15); }
+.ev-webvista-ico { font-size: 22px; color: #e8890c; line-height: 1; margin-top: 2px; }
+.ev-webvista-txt { display: grid; gap: 6px; font-size: 14px; }
+.ev-webvista-txt small { color: #7a5a1a; font-size: 12.5px; }
+.ev-webvista-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-webvista-chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: #e8890c; color: #fff;
+    font-weight: 600; font-size: 12.5px; white-space: nowrap; }

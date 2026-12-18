@@ -11,8 +11,8 @@ namespace EuroVip.Repositories
         SqlConnection Conexion();
 
         // Catálogo
-        Task<IEnumerable<CircuitoResumen>> ListarAsync(string? q, string? pais);
-        Task<CircuitoDetalle?> ObtenerAsync(string codigo);
+        Task<IEnumerable<CircuitoResumen>> ListarAsync(string? q, string? pais, string? soloMias = null, bool soloConSalidas = true);
+        Task<CircuitoDetalle?> ObtenerAsync(string codigo, string? soloMias = null);
         Task<bool> CodigoExisteAsync(string codigo, string? excepto = null);
         Task<bool> NombreExisteAsync(string nombre, string? exceptoCodigo = null);
         Task GuardarAsync(CircuitoGuardarDto dto, SqlConnection cn, SqlTransaction tx);
@@ -64,7 +64,7 @@ namespace EuroVip.Repositories
 
         // ------------------------------------------------------------------ catálogo
 
-        public async Task<IEnumerable<CircuitoResumen>> ListarAsync(string? q, string? pais)
+        public async Task<IEnumerable<CircuitoResumen>> ListarAsync(string? q, string? pais, string? soloMias = null, bool soloConSalidas = true)   // CAMBIO 150: soloMias = salidas de un usuario limitado
         {
             using var cn = Conexion();
             return await cn.QueryAsync<CircuitoResumen>(@"
@@ -91,9 +91,9 @@ namespace EuroVip.Repositories
                            MIN(CASE WHEN s.activo = 1 AND sc.desde > CAST(GETDATE() AS date) THEN Eurovip.fnPrecioWeb(s.id_servicio) END) AS Desde,
                            MAX(CASE WHEN s.activo = 1 THEN sc.desde END) AS Ultima
                     FROM Eurovip.servicio_circuito sc JOIN Eurovip.servicio s ON s.id_servicio = sc.id_servicio
-                    WHERE sc.nombre_circuito = c.nombre_circuito AND sc.id_idoma = c.id_idioma
+                    WHERE sc.nombre_circuito = c.nombre_circuito AND sc.id_idoma = c.id_idioma" + (string.IsNullOrEmpty(soloMias) ? "" : " AND " + soloMias) + @"
                 ) sal
-                WHERE c.id_idioma = @Idioma
+                WHERE c.id_idioma = @Idioma" + (string.IsNullOrEmpty(soloMias) || !soloConSalidas ? "" : " AND sal.Salidas > 0") + @"
                   AND (@q IS NULL OR c.nombre_circuito LIKE '%' + @q + '%' OR c.id LIKE '%' + @q + '%'
                        OR EXISTS (SELECT 1 FROM Eurovip.circuito_destino cd WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = c.id_idioma AND cd.id_destino LIKE '%' + @q + '%'))
                   AND (@pais IS NULL OR EXISTS (SELECT 1 FROM Eurovip.circuito_destino cd WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = c.id_idioma AND cd.id_pais = @pais))
@@ -101,7 +101,7 @@ namespace EuroVip.Repositories
                 new { Idioma, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(), pais = string.IsNullOrWhiteSpace(pais) ? null : pais.Trim() });
         }
 
-        public async Task<CircuitoDetalle?> ObtenerAsync(string codigo)
+        public async Task<CircuitoDetalle?> ObtenerAsync(string codigo, string? soloMias = null)   // CAMBIO 150
         {
             using var cn = Conexion();
             var c = await cn.QueryFirstOrDefaultAsync<CircuitoDetalle>(@"
@@ -138,7 +138,7 @@ namespace EuroVip.Repositories
                 JOIN Eurovip.servicio s ON s.id_servicio = sc.id_servicio
                 LEFT JOIN Eurovip.campanya ca ON ca.id_campanya = s.id_campanya AND ca.id_idioma = s.id_idioma
                 LEFT JOIN Eurovip.servicio_itinerario v ON v.id_servicio = s.id_servicio AND v.segmento = 1
-                WHERE sc.nombre_circuito = @nombre AND sc.id_idoma = @Idioma
+                WHERE sc.nombre_circuito = @nombre AND sc.id_idoma = @Idioma" + (string.IsNullOrEmpty(soloMias) ? "" : " AND " + soloMias) + @"
                 ORDER BY sc.desde, s.id_servicio;", p);
 
             c.Destinos = (await multi.ReadAsync<CircuitoDestinoDto>()).ToList();

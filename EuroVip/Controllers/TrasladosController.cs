@@ -49,9 +49,10 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Listar()
         {
             var portadas = await _mm.PortadasAsync(TipoMm);
+            var mias = await HttpContext.CargasMiasAsync("TRA");   // CAMBIO 150
             return Json(new
             {
-                traslados = (await _repo.ListarAsync()).Select(t => ConImagen(t, portadas)),
+                traslados = (await _repo.ListarAsync()).Where(t => mias is null || mias.Contains(t.Id_Traslado)).Select(t => ConImagen(t, portadas)),   // CAMBIO 150: un usuario limitado solo ve los de sus webs
                 valores = new { tipos = TrasladoValores.Tipos, categorias = TrasladoValores.Categorias, vehiculos = TrasladoValores.Vehiculos, cobros = TrasladoValores.Cobros }
             });
         }
@@ -63,6 +64,9 @@ namespace EuroVip.Controllers
         private BadRequestObjectResult Mal(string campo, string mensaje) =>
             BadRequest(new { mensaje, errores = new Dictionary<string, string> { [campo] = mensaje } });
 
+        /// <summary>CAMBIO 150: un usuario limitado solo toca los traslados de sus webs (para él los demás no existen).</summary>
+        private async Task<IActionResult?> Ajena(int id) => await HttpContext.NoEsSuyaAsync("TRA", new[] { id }) is string m ? NotFound(new { mensaje = m }) : null;
+
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Guardar([FromBody] TrasladoGuardarDto dto)
         {
@@ -71,6 +75,7 @@ namespace EuroVip.Controllers
                 var errores = ModelState.Where(x => x.Value?.Errors.Count > 0).ToDictionary(x => x.Key, x => x.Value!.Errors.First().ErrorMessage);
                 return BadRequest(new { mensaje = errores.Values.First(), errores });
             }
+            if (dto.Id_Traslado is int idT && await Ajena(idT) is { } ajena) return ajena;   // CAMBIO 150
             if (await RevisarAsync(dto) is var (campo, mal)) return Mal(campo, mal);
             if (await Guardado.MinimoTrasladoAsync(dto) is { } bajo)   // CAMBIO 139: precio mínimo de la vista Traslados (ida y vuelta y solo ida)
                 return BadRequest(bajo.Respuesta());
@@ -290,6 +295,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Duplicar(int id, int? paraWeb = null, string? paraMercado = null)   // CAMBIO 149: «Duplicar para otra web o mercado»
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             if (await HttpContext.RevisarSepararAsync(paraMercado, paraWeb) is string malSep) return BadRequest(new { mensaje = malSep });
             var t = await _repo.ObtenerAsync(id);
             if (t is null) return NotFound(new { mensaje = "Ese traslado ya no existe." });
@@ -316,6 +322,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Activar(int id, bool activo)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var t = await _repo.ObtenerAsync(id);
             if (t is null) return NotFound(new { mensaje = "Ese traslado ya no existe." });
             await _repo.ActivarAsync(id, activo);
@@ -326,6 +333,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Eliminar(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var t = await _repo.ObtenerAsync(id);
             if (t is null) return NotFound(new { mensaje = "Ese traslado ya no existe." });
             await _repo.EliminarAsync(id);
@@ -339,6 +347,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(12_000_000)]
         public async Task<IActionResult> SubirImagen([FromForm] int id, IFormFile? archivo)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var t = await _repo.ObtenerAsync(id);
             if (t is null) return NotFound(new { mensaje = "Guarda primero el traslado." });
             if (archivo is null || archivo.Length == 0) return BadRequest(new { mensaje = "Elige una imagen." });
@@ -358,6 +367,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> QuitarImagen(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var t = await _repo.ObtenerAsync(id);
             if (t is null) return NotFound(new { mensaje = "Ese traslado ya no existe." });
             var borrada = await _mm.QuitarUsoAsync(TipoMm, id.ToString(), "PORTADA") > 0

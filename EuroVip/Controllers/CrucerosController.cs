@@ -32,6 +32,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Listar()
         {
             var cruceros = await _repo.ListarAsync();
+            if (await HttpContext.CargasMiasAsync("CRU") is { } mias) cruceros = cruceros.Where(c => mias.Contains(c.Id_Crucero)).ToList();   // CAMBIO 150: un usuario limitado solo ve los de sus webs
             var portadas = await _mm.PortadasAsync("CRUCERO");
             foreach (var c in cruceros) c.Imagen = portadas.TryGetValue(c.Id_Crucero.ToString(), out var u) ? u : null;
             return Json(new
@@ -48,6 +49,7 @@ namespace EuroVip.Controllers
         [HttpGet]
         public async Task<IActionResult> Obtener(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var c = await _repo.ObtenerAsync(id);
             return c is null ? NotFound(new { mensaje = "Ese crucero ya no existe." }) : Json(c);
         }
@@ -143,6 +145,9 @@ namespace EuroVip.Controllers
                 ? t.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) : "?";
         }
 
+        /// <summary>CAMBIO 150: un usuario limitado solo toca los cruceros de sus webs (para él los demás no existen).</summary>
+        private async Task<IActionResult?> Ajena(int id) => await HttpContext.NoEsSuyaAsync("CRU", new[] { id }) is string m ? NotFound(new { mensaje = m }) : null;
+
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Guardar([FromBody] CruceroDto dto)
         {
@@ -151,6 +156,7 @@ namespace EuroVip.Controllers
                 var errores = ModelState.Where(x => x.Value?.Errors.Count > 0).ToDictionary(x => x.Key, x => x.Value!.Errors.First().ErrorMessage);
                 return BadRequest(new { mensaje = errores.Values.First(), errores });
             }
+            if (dto.Id_Crucero is int idC && idC > 0 && await Ajena(idC) is { } ajena) return ajena;   // CAMBIO 150
             Normalizar(dto);
             if (Revisar(dto, out var campo) is string mal) return Mal(mal, campo);
             if (await _repo.RevisarCodigoMonedaAsync(dto) is var (campoCod, malCod)) return Mal(malCod, campoCod);   // FASE 38
@@ -182,6 +188,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Duplicar(int id, int? paraWeb = null, string? paraMercado = null)   // CAMBIO 149: «Duplicar para otra web o mercado»
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             if (await HttpContext.RevisarSepararAsync(paraMercado, paraWeb) is string malSep) return BadRequest(new { mensaje = malSep });
             var c = await _repo.ObtenerAsync(id);
             if (c is null) return NotFound(new { mensaje = "Ese crucero ya no existe." });
@@ -200,6 +207,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Activar(int id, bool activo)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var cats = await _repo.ActivarAsync(id, activo);
             if (cats is null) return NotFound(new { mensaje = "Ese crucero ya no existe." });
             await _repo.ActualizarInicioAsync(cats);
@@ -210,6 +218,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Eliminar(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var c = await _repo.ObtenerAsync(id);
             if (c is null) return NotFound(new { mensaje = "Ese crucero ya no existe." });
             var pdfs = await _repo.PdfsAsync(id);
@@ -267,11 +276,12 @@ namespace EuroVip.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Pdfs(int id) => Json(await ListaPdf(id));
+        public async Task<IActionResult> Pdfs(int id) => await Ajena(id) ?? Json(await ListaPdf(id));   // CAMBIO 150
 
         [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(ArchivosPdf.Maximo + 1_000_000)]
         public async Task<IActionResult> SubirPdf([FromForm] int id, [FromForm] string? titulo, IFormFile? archivo)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var c = await _repo.ObtenerAsync(id);
             if (c is null) return NotFound(new { mensaje = "Guarda primero el crucero (o ya no existe)." });
             if (archivo is null || archivo.Length == 0) return BadRequest(new { mensaje = "Elige un archivo PDF." });

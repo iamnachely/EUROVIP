@@ -85,6 +85,8 @@ namespace EuroVip.Models
         public string Orden { get; set; } = "fecha";
         public int Pagina { get; set; } = 1;
         public int Tam { get; set; } = 25;
+        /// <summary>CAMBIO 150: condición «solo sus cargas» que pone el servidor para un usuario limitado (nunca viene del navegador).</summary>
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever, System.Text.Json.Serialization.JsonIgnore] public string? SoloMias { get; set; }
     }
 
     /// <summary>Vista «Por hotel» de /Ofertas: resumen de las ofertas de un hotel (con los filtros de la lista).</summary>

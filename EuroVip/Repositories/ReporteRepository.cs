@@ -34,6 +34,8 @@ namespace EuroVip.Repositories
         public DateTime? Hasta { get; set; }
         public int Pagina { get; set; } = 1;
         public int Tam { get; set; } = 20;
+        /// <summary>CAMBIO 150: un usuario con webs asignadas solo ve sus propias cargas (lo pone el servidor, nunca el navegador).</summary>
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever] public string? SoloUsuario { get; set; }
     }
 
     public class CargaKpis
@@ -105,7 +107,7 @@ namespace EuroVip.Repositories
     public interface IReporteRepository
     {
         Task<(IEnumerable<CargaLog> Items, int Total)> CargasAsync(CargaFiltro f);
-        Task<CargaKpis> CargaKpisAsync();
+        Task<CargaKpis> CargaKpisAsync(string? soloUsuario = null);
         Task<CargaLog?> CargaAsync(int id);
         Task<IEnumerable<SalidaReporte>> SalidasDeCargaAsync(string codigo);
         Task<IEnumerable<string>> TiposCargaAsync();
@@ -132,6 +134,7 @@ namespace EuroVip.Repositories
             }
             if (!string.IsNullOrWhiteSpace(f.Estado)) { where.Add("l.estatus = @estado"); p.Add("estado", f.Estado); }
             if (!string.IsNullOrWhiteSpace(f.Tipo)) { where.Add("l.tipo_carga = @tipo"); p.Add("tipo", f.Tipo); }
+            if (f.SoloUsuario is not null) { where.Add("l.usuario = @soloUsuario"); p.Add("soloUsuario", f.SoloUsuario); }   // CAMBIO 150
             if (f.Desde is not null) { where.Add("l.fecha_hora >= @desde"); p.Add("desde", f.Desde.Value.Date); }
             if (f.Hasta is not null) { where.Add("l.fecha_hora < @hasta"); p.Add("hasta", f.Hasta.Value.Date.AddDays(1)); }
             p.Add("offset", (pagina - 1) * tam); p.Add("tam", tam);
@@ -149,7 +152,7 @@ namespace EuroVip.Repositories
             return (await m.ReadAsync<CargaLog>(), total);
         }
 
-        public async Task<CargaKpis> CargaKpisAsync()
+        public async Task<CargaKpis> CargaKpisAsync(string? soloUsuario = null)   // CAMBIO 150
         {
             using var cn = _db.Conexion();
             return await cn.QuerySingleAsync<CargaKpis>(@"
@@ -159,7 +162,7 @@ namespace EuroVip.Repositories
                        ISNULL(SUM(CASE WHEN estatus = N'En proceso' THEN 1 ELSE 0 END), 0) AS EnProceso,
                        ISNULL(SUM(CASE WHEN estatus = N'Correcto' THEN registros_insertados ELSE 0 END), 0) AS SalidasCreadas,
                        ISNULL(SUM(CASE WHEN fecha_hora >= CAST(GETDATE() AS date) THEN 1 ELSE 0 END), 0) AS Hoy
-                FROM Eurovip.Log_Cargas");
+                FROM Eurovip.Log_Cargas WHERE (@soloUsuario IS NULL OR usuario = @soloUsuario)", new { soloUsuario });
         }
 
         public async Task<CargaLog?> CargaAsync(int id)

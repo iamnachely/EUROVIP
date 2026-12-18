@@ -27,9 +27,14 @@ namespace EuroVip.Controllers
 
         public IActionResult Index() => View();
 
+        // CAMBIO 150: un usuario con webs asignadas solo ve y toca las ofertas y salidas de sus webs.
+        private async Task SoloMias(ConsultaFiltro f) => f.SoloMias = await HttpContext.SqlSoloMiasAsync("SRV", "x.id_servicio");
+        private async Task<IActionResult?> Ajenas(IEnumerable<int> ids) => await HttpContext.NoEsSuyaAsync("SRV", ids) is string m ? NotFound(new { mensaje = m }) : null;
+
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Buscar([FromBody] ConsultaFiltro f)
         {
+            await SoloMias(f);   // CAMBIO 150
             try
             {
                 var (filas, resumen) = await _repo.BuscarAsync(f);
@@ -44,12 +49,16 @@ namespace EuroVip.Controllers
 
         /// <summary>Ids de TODO lo filtrado (para "seleccionar todos los resultados").</summary>
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Ids([FromBody] ConsultaFiltro f) =>
-            Json((await _repo.TodasAsync(f, ConsultaRepository.MaxMasivo)).Select(x => x.Id_Servicio));
+        public async Task<IActionResult> Ids([FromBody] ConsultaFiltro f)
+        {
+            await SoloMias(f);   // CAMBIO 150
+            return Json((await _repo.TodasAsync(f, ConsultaRepository.MaxMasivo)).Select(x => x.Id_Servicio));
+        }
 
         [HttpGet]
         public async Task<IActionResult> Detalle(int id)
         {
+            if (await Ajenas(new[] { id }) is { } ajena) return ajena;   // CAMBIO 150
             var d = await _repo.DetalleAsync(id);
             return d is null ? NotFound(new { mensaje = "No encontramos ese servicio." }) : Json(d);
         }
@@ -61,6 +70,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Editar([FromBody] ConsultaEditarDto d)
         {
             if (d.Ids.Count == 0) return BadRequest(new { mensaje = "No elegiste ninguna oferta." });
+            if (await Ajenas(d.Ids) is { } ajena) return ajena;   // CAMBIO 150
             if (d.Ids.Count > ConsultaRepository.MaxMasivo) return BadRequest(new { mensaje = $"Máximo {ConsultaRepository.MaxMasivo} ofertas por vez." });
             if (d.PrecioBase is not null && d.SumarPrecio is not null) return BadRequest(new { mensaje = "Elige fijar el precio O sumarle, no las dos cosas." });
             // CAMBIO 139: ya no hay «precio base mínimo» de 300 para todo; el mínimo es por vista de carga (Solo Hotel, Paquetes…).
@@ -84,6 +94,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Duplicar([FromBody] ConsultaDuplicarDto d)
         {
             if (d.Ids.Count == 0) return BadRequest(new { mensaje = "No elegiste ninguna oferta." });
+            if (await Ajenas(d.Ids) is { } ajena) return ajena;   // CAMBIO 150
             if (d.Dias is < -365 or > 730) return BadRequest(new { mensaje = "Los días a mover deben estar entre -365 y 730." });
             if (d.Veces > 1 && d.Dias == 0) return BadRequest(new { mensaje = "Para hacer varias copias indica cuántos días separa cada una." });
             if (await HttpContext.RevisarSepararAsync(d.ParaMercado, d.ParaWeb) is string malSep) return BadRequest(new { mensaje = malSep });   // CAMBIO 149
@@ -117,6 +128,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Tasa([FromBody] ConsultaTasaDto d)
         {
             if (d.Ids.Count == 0) return BadRequest(new { mensaje = "No elegiste ninguna oferta." });
+            if (await Ajenas(d.Ids) is { } ajena) return ajena;   // CAMBIO 150
             if (string.IsNullOrWhiteSpace(d.Id_Tasa)) return BadRequest(new { mensaje = "Elige el suplemento o tasa." });
             if (!d.Quitar && d.Valor < 0) return BadRequest(new { mensaje = "El valor no puede ser negativo." });
             var n = await _repo.TasaAsync(d);
@@ -128,6 +140,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Exportar([FromForm] string filtro)
         {
             var f = System.Text.Json.JsonSerializer.Deserialize<ConsultaFiltro>(filtro, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            await SoloMias(f);   // CAMBIO 150
             var filas = await _repo.TodasAsync(f, 20000);
             var sb = new StringBuilder();
             sb.AppendLine(Csv.Fila("Nº", "Tipo", "Destino", "Hotel / circuito", "Régimen", "Habitación", "Entrada", "Salida", "Noches", "Origen", "Campaña", "Proveedor",

@@ -84,6 +84,7 @@ namespace EuroVip.Controllers
         {
             var portadas = await _mm.PortadasAsync(TipoMm);
             var excursiones = (await _repo.ListarAsync()).Select(e => ConImagen(e, portadas)).ToList();
+            if (await HttpContext.CargasMiasAsync("EXC") is { } mias) excursiones = excursiones.Where(e => mias.Contains(e.Id_Excursion)).ToList();   // CAMBIO 150: un usuario limitado solo ve las de sus webs
             var destinos = await _repo.DestinosConExcursionesAsync();
             var portadasDestino = await _mm.PortadasAsync("DESTINO");
             foreach (var d in destinos) d.Imagen = ImagenDestino(d, portadasDestino);
@@ -93,6 +94,9 @@ namespace EuroVip.Controllers
         [HttpGet]
         public async Task<IActionResult> Destinos(string? q) => Json(await _repo.DestinosAsync(q));
 
+        /// <summary>CAMBIO 150: un usuario limitado solo toca las excursiones de sus webs (para él las demás no existen).</summary>
+        private async Task<IActionResult?> Ajena(int id) => await HttpContext.NoEsSuyaAsync("EXC", new[] { id }) is string m ? NotFound(new { mensaje = m }) : null;
+
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Guardar([FromBody] ExcursionGuardarDto dto)
         {
@@ -101,6 +105,7 @@ namespace EuroVip.Controllers
                 var errores = ModelState.Where(x => x.Value?.Errors.Count > 0).ToDictionary(x => x.Key, x => x.Value!.Errors.First().ErrorMessage);
                 return BadRequest(new { mensaje = errores.Values.First(), errores });
             }
+            if (dto.Id_Excursion is int idE && await Ajena(idE) is { } ajena) return ajena;   // CAMBIO 150
             if (await RevisarAsync(dto) is var (campo, mal))
                 return BadRequest(new { mensaje = mal, errores = new Dictionary<string, string> { [campo] = mal } });
             if (await Guardado.MinimoExcursionAsync(dto) is { } bajo)   // CAMBIO 139: precio mínimo de la vista Excursiones
@@ -271,6 +276,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Duplicar(int id, int? paraWeb = null, string? paraMercado = null)   // CAMBIO 149: «Duplicar para otra web o mercado»
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             if (await HttpContext.RevisarSepararAsync(paraMercado, paraWeb) is string malSep) return BadRequest(new { mensaje = malSep });
             var e = await _repo.ObtenerAsync(id);
             if (e is null) return NotFound(new { mensaje = "Esa excursión ya no existe." });
@@ -295,6 +301,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Eliminar(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var e = await _repo.ObtenerAsync(id);
             if (e is null) return NotFound(new { mensaje = "Esa excursión ya no existe." });
             await _repo.EliminarAsync(id);
@@ -310,6 +317,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(12_000_000)]
         public async Task<IActionResult> SubirImagen([FromForm] int id, IFormFile? archivo)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var e = await _repo.ObtenerAsync(id);
             if (e is null) return NotFound(new { mensaje = "Guarda primero la excursión: la foto se guarda con su nombre." });
             if (archivo is null || archivo.Length == 0) return BadRequest(new { mensaje = "Elige una imagen." });
@@ -328,6 +336,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> QuitarImagen(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var e = await _repo.ObtenerAsync(id);
             if (e is null) return NotFound(new { mensaje = "Esa excursión ya no existe." });
             // Portada nueva (multimedia) y, si quedaba, la foto vieja por nombre (si no, volvería a aparecer)

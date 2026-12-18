@@ -264,6 +264,31 @@ namespace EuroVip.Services
             }, commandType: CommandType.StoredProcedure);
         }
 
+        // ── CAMBIO 150 · Qué cargas ve un usuario limitado ──
+        // Un usuario con webs asignadas solo ve (y solo puede tocar) SUS cargas: las que tienen «¿Para qué web es?» y todas sus filas son
+        // webs incluidas que él tiene. No ve las cargas para todas las webs (sin filas) ni las de otras webs. Es el mismo criterio que
+        // RevisarAsync usa para no dejarle cambiar una carga ajena. Superadministrador o sin límite: lo ve todo, como siempre.
+
+        /// <summary>Condición SQL «solo sus cargas» sobre la columna del id (ej. "s.id_servicio"); "" = sin límite. Solo números y un tipo fijo.</summary>
+        public static string SqlSoloMias(string tipo, string columnaId, PermisoWebs p)
+        {
+            if (p.Todas) return "";
+            if (!Tipos.Contains(tipo)) throw new ArgumentException("Tipo de carga desconocido.", nameof(tipo));
+            var webs = p.Webs.Count == 0 ? "-1" : string.Join(",", p.Webs.Select(w => w.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            return $@"{columnaId} IN (SELECT cdm.id_carga FROM Eurovip.carga_destino cdm WHERE cdm.tipo_carga = '{tipo}' GROUP BY cdm.id_carga
+                      HAVING SUM(CASE WHEN cdm.excluir = 1 OR cdm.id_web IS NULL OR cdm.id_web NOT IN ({webs}) THEN 1 ELSE 0 END) = 0)";
+        }
+
+        /// <summary>Ids de las cargas del usuario (de ese tipo); null = sin límite (lo ve todo).</summary>
+        public async Task<HashSet<int>?> IdsMiasAsync(string tipo, PermisoWebs p)
+        {
+            if (p.Todas) return null;
+            if (!(await DisponibleAsync()).Destinos) return new();
+            using var cn = Conexion();
+            return (await cn.QueryAsync<int>("SELECT x.id FROM (SELECT DISTINCT cdm.id_carga AS id FROM Eurovip.carga_destino cdm WHERE cdm.tipo_carga = @tipo) x WHERE "
+                                             + SqlSoloMias(tipo, "x.id", p), new { tipo })).ToHashSet();
+        }
+
         private static string? Lista<T>(List<T> l) => l.Count == 0 ? null : string.Join(",", l);
         private static string? Corta(string? s, int n) => s is null ? null : s.Length <= n ? s : s[..n];
     }
@@ -274,6 +299,41 @@ namespace EuroVip.Services
     /// <summary>CAMBIO 149: atajo para los controladores de carga: permiso del usuario conectado + revisión de «¿Para qué web es?».</summary>
     public static class CargaDestinosHttp
     {
+        /// <summary>CAMBIO 150: webs del usuario conectado (se guarda en la petición para no repetir la consulta).</summary>
+        public static async Task<PermisoWebs> PermisoWebsAsync(this HttpContext http)
+        {
+            if (http.Items["ev.permisoWebs"] is PermisoWebs ya) return ya;
+            var s = http.RequestServices.GetRequiredService<CargaDestinos>();
+            var yo = http.Items[EuroVip.Helpers.AccesoModuloFilter.ClavePermisos] as PermisosUsuario;
+            var p = await s.PermisoAsync(http.User.Identity?.Name ?? "", yo?.EsSuper == true);
+            http.Items["ev.permisoWebs"] = p;
+            return p;
+        }
+
+        /// <summary>CAMBIO 150: ids de las cargas que ve el usuario conectado; null = lo ve todo.</summary>
+        public static async Task<HashSet<int>?> CargasMiasAsync(this HttpContext http, string tipo)
+        {
+            var p = await http.PermisoWebsAsync();
+            return p.Todas ? null : await http.RequestServices.GetRequiredService<CargaDestinos>().IdsMiasAsync(tipo, p);
+        }
+
+        /// <summary>CAMBIO 150: condición SQL «solo sus cargas» para el usuario conectado ("" = sin límite).</summary>
+        public static async Task<string> SqlSoloMiasAsync(this HttpContext http, string tipo, string columnaId) =>
+            CargaDestinos.SqlSoloMias(tipo, columnaId, await http.PermisoWebsAsync());
+
+        /// <summary>
+        /// CAMBIO 150: null si el usuario puede ver/tocar esas cargas; si no, el mensaje (como si no existieran para él).
+        /// </summary>
+        public static async Task<string?> NoEsSuyaAsync(this HttpContext http, string tipo, IEnumerable<int> ids)
+        {
+            var mias = await http.CargasMiasAsync(tipo);
+            if (mias is null) return null;
+            var ajenas = ids.Distinct().Where(i => !mias.Contains(i)).ToList();
+            return ajenas.Count == 0 ? null
+                : ajenas.Count == 1 ? $"La carga #{ajenas[0]} no es de tus webs: no puedes verla ni cambiarla."
+                : $"{ajenas.Count} de las cargas elegidas no son de tus webs: no puedes verlas ni cambiarlas.";
+        }
+
         public static async Task<(string? Error, PermisoWebs Permiso, CargaDestinos Servicio)> RevisarDestinosAsync(
             this HttpContext http, DestinoSeleccion? sel, bool nueva, string? tipo = null, int? idCarga = null)
         {

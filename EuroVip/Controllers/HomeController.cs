@@ -80,15 +80,20 @@ namespace EuroVip.Controllers
             foreach (var x in Pantallas.Where(x => Puede(x.Modulo) && (SinAcentos(x.Titulo).Contains(qn) || SinAcentos(x.Claves).Contains(qn))).Take(5))
                 Agregar("Ir a", x.Icono, x.Titulo, null, x.Url);
 
+            // CAMBIO 150: un usuario con webs asignadas solo encuentra sus cargas (los hoteles de la web son de todas las webs: no se le muestran)
+            var limitado = !(await HttpContext.PermisoWebsAsync()).Todas;
+            var srvMias = await HttpContext.SqlSoloMiasAsync("SRV", "s.id_servicio");
             try
             {
                 using var cn = new SqlConnection(_configuration.GetConnectionString("DefaultConnection"));
                 var like = $"%{q}%";
                 if (Puede("circuitos"))
                     foreach (var c in await cn.QueryAsync<(string Id, string Nombre)>(
-                        "SELECT TOP 5 id, nombre_circuito FROM Eurovip.circuito WHERE id_idioma = 'ES' AND (nombre_circuito LIKE @like OR id LIKE @like) ORDER BY nombre_circuito", new { like }))
+                        "SELECT TOP 5 c.id, c.nombre_circuito FROM Eurovip.circuito c WHERE c.id_idioma = 'ES' AND (c.nombre_circuito LIKE @like OR c.id LIKE @like)"
+                        + (srvMias == "" ? "" : " AND EXISTS (SELECT 1 FROM Eurovip.servicio_circuito sc JOIN Eurovip.servicio s ON s.id_servicio = sc.id_servicio WHERE sc.nombre_circuito = c.nombre_circuito AND " + srvMias + ")")
+                        + " ORDER BY c.nombre_circuito", new { like }))
                         Agregar("Circuitos", "bi-signpost-split", c.Nombre, $"Código {c.Id}", "/Circuitos/Index?editar=" + Uri.EscapeDataString(c.Id));
-                if (Puede("hoteles"))
+                if (Puede("hoteles") && !limitado)
                     foreach (var h in await cn.QueryAsync<(int Id, string Nombre, string? Destino)>(
                         "SELECT TOP 5 id_servicio, LTRIM(RTRIM(id_destino)), caratulaDestino FROM Eurovip.inicio WHERE tipo_servicio = 'HOTEL' AND (id_destino LIKE @like OR caratulaDestino LIKE @like) ORDER BY id_destino", new { like }))
                         Agregar("Hoteles de la web", "bi-building", h.Nombre, h.Destino, "/Hoteles/Index?editar=" + h.Id);
@@ -98,7 +103,7 @@ namespace EuroVip.Controllers
                         SELECT TOP 5 s.id_tipo_servicio, a.nombre, COUNT(*) FROM Eurovip.servicio s
                             JOIN Eurovip.servicio_detalle sd ON sd.id_servicio = s.id_servicio AND sd.secuencia = 1
                             JOIN Eurovip.alojamiento a ON a.id_alojamiento = sd.id_alojamiento AND a.id_idioma = sd.id_idioma
-                        WHERE s.id_tipo_servicio IN ('OFERTA', 'PAQUETES') AND s.activo = 1 AND sd.desde > CAST(GETDATE() AS date) AND a.nombre LIKE @like
+                        WHERE s.id_tipo_servicio IN ('OFERTA', 'PAQUETES') AND s.activo = 1 AND sd.desde > CAST(GETDATE() AS date) AND a.nombre LIKE @like" + (srvMias == "" ? "" : " AND " + srvMias) + @"
                         GROUP BY s.id_tipo_servicio, a.nombre ORDER BY a.nombre", new { like }))
                         if (o.Tipo == "PAQUETES")
                             Agregar("Paquetes", "bi-suitcase2", o.Hotel, $"{o.N} paquete{(o.N == 1 ? "" : "s")} a la venta", "/Paquetes/Index?q=" + Uri.EscapeDataString(o.Hotel));
@@ -106,7 +111,7 @@ namespace EuroVip.Controllers
                             Agregar("Solo Hotel", "bi-pencil-square", o.Hotel, $"{o.N} oferta{(o.N == 1 ? "" : "s")} a la venta", "/Ofertas/Index?q=" + Uri.EscapeDataString(o.Hotel));
                     foreach (var d in await cn.QueryAsync<(string Destino, int N)>(@"
                         SELECT TOP 3 d.destino, COUNT(*) FROM Eurovip.servicio_destino d JOIN Eurovip.servicio s ON s.id_servicio = d.id_servicio
-                        WHERE s.activo = 1 AND d.destino LIKE @like GROUP BY d.destino ORDER BY d.destino", new { like }))
+                        WHERE s.activo = 1 AND d.destino LIKE @like" + (srvMias == "" ? "" : " AND " + srvMias) + @" GROUP BY d.destino ORDER BY d.destino", new { like }))
                         Agregar("Ofertas", "bi-geo-alt", $"Ofertas de {d.Destino}", $"{d.N} oferta{(d.N == 1 ? "" : "s")} activas", "/Ofertas/Index?destino=" + Uri.EscapeDataString(d.Destino));
                 }
             }
@@ -207,19 +212,24 @@ namespace EuroVip.Controllers
         {
             var p = HttpContext.Items[AccesoModuloFilter.ClavePermisos] as PermisosUsuario;
             bool Puede(string m) => p?.Puede(m) ?? true;
+            // CAMBIO 150: un usuario con webs asignadas solo cuenta sus cargas (y sus últimas cargas); "" = sin límite, como siempre
+            var permWebs = await HttpContext.PermisoWebsAsync();
+            var lim = !permWebs.Todas;
+            string Y(string tipo, string col) { var s = EuroVip.Services.CargaDestinos.SqlSoloMias(tipo, col, permWebs); return s == "" ? "" : " AND " + s; }
+            var srv = Y("SRV", "s.id_servicio");
             using var cn = new SqlConnection(_configuration.GetConnectionString("DefaultConnection"));
-            var c = await cn.QueryFirstAsync<(int SoloHotel, int Paquetes, int Circuitos, int Excursiones, int Traslados, int Cruceros, int Hoteles)>(@"
+            var c = await cn.QueryFirstAsync<(int SoloHotel, int Paquetes, int Circuitos, int Excursiones, int Traslados, int Cruceros, int Hoteles)>($@"
                 SELECT
                   (SELECT COUNT(DISTINCT s.id_servicio) FROM Eurovip.servicio s JOIN Eurovip.servicio_detalle sd ON sd.id_servicio = s.id_servicio
-                    WHERE s.activo = 1 AND s.id_tipo_servicio = 'OFERTA' AND sd.desde > CAST(GETDATE() AS date)),
+                    WHERE s.activo = 1 AND s.id_tipo_servicio = 'OFERTA' AND sd.desde > CAST(GETDATE() AS date){srv}),
                   (SELECT COUNT(DISTINCT s.id_servicio) FROM Eurovip.servicio s JOIN Eurovip.servicio_detalle sd ON sd.id_servicio = s.id_servicio
-                    WHERE s.activo = 1 AND s.id_tipo_servicio = 'PAQUETES' AND sd.desde > CAST(GETDATE() AS date)),
+                    WHERE s.activo = 1 AND s.id_tipo_servicio = 'PAQUETES' AND sd.desde > CAST(GETDATE() AS date){srv}),
                   (SELECT COUNT(DISTINCT sc.nombre_circuito) FROM Eurovip.servicio_circuito sc JOIN Eurovip.servicio s ON s.id_servicio = sc.id_servicio
-                    WHERE s.activo = 1 AND sc.desde > CAST(GETDATE() AS date)),
-                  (SELECT COUNT(*) FROM Eurovip.servicio_excursion WHERE ISNULL(precio, 0) > 0),
-                  (SELECT COUNT(*) FROM Eurovip.traslado WHERE activo = 1),
+                    WHERE s.activo = 1 AND sc.desde > CAST(GETDATE() AS date){srv}),
+                  (SELECT COUNT(*) FROM Eurovip.servicio_excursion WHERE ISNULL(precio, 0) > 0{Y("EXC", "id_Excursion")}),
+                  (SELECT COUNT(*) FROM Eurovip.traslado WHERE activo = 1{Y("TRA", "id_traslado")}),
                   (SELECT COUNT(*) FROM Eurovip.crucero c WHERE c.activo = 1
-                     AND EXISTS (SELECT 1 FROM Eurovip.crucero_salida x WHERE x.id_crucero = c.id_crucero AND x.activo = 1 AND x.fecha_salida > CAST(GETDATE() AS date))),
+                     AND EXISTS (SELECT 1 FROM Eurovip.crucero_salida x WHERE x.id_crucero = c.id_crucero AND x.activo = 1 AND x.fecha_salida > CAST(GETDATE() AS date)){Y("CRU", "c.id_crucero")}),
                   (SELECT COUNT(*) FROM Eurovip.inicio WHERE tipo_servicio = 'HOTEL' AND ISNULL(estado, 1) = 1)");
             var productos = new List<object>();
             void Agregar(string modulo, string titulo, string icono, int n, string sufijo, string url) { if (Puede(modulo)) productos.Add(new { titulo, icono, n, sufijo, url }); }
@@ -229,11 +239,11 @@ namespace EuroVip.Controllers
             Agregar("excursiones", "Excursiones", "bi-compass", c.Excursiones, "con precio", "/Excursiones/Index");
             Agregar("traslados", "Traslados", "bi-bus-front", c.Traslados, "activos", "/Traslados/Index");
             Agregar("cruceros", "Cruceros", "bi-water", c.Cruceros, "con salidas", "/Cruceros/Index");
-            Agregar("hoteles", "Hoteles", "bi-building", c.Hoteles, "visibles", "/Hoteles/Index");
+            if (!lim) Agregar("hoteles", "Hoteles", "bi-building", c.Hoteles, "visibles", "/Hoteles/Index");   // CAMBIO 150: la vitrina es de todas las webs
 
             var cargas = Puede("historial_cargas") || Puede("carga_manual") || Puede("circuitos")
                 ? (await cn.QueryAsync<(int Id, string Tipo, string Usuario, DateTime Fecha, string? Estatus, int? Registros)>(@"
-                    SELECT TOP 6 id, tipo_carga, usuario, fecha_hora, estatus, registros_insertados FROM Eurovip.Log_Cargas ORDER BY id DESC"))
+                    SELECT TOP 6 id, tipo_carga, usuario, fecha_hora, estatus, registros_insertados FROM Eurovip.Log_Cargas" + (lim ? " WHERE usuario = @yo" : "") + " ORDER BY id DESC", new { yo = User.Identity?.Name ?? "" }))
                     .Select(x => (object)new { x.Id, tipo = x.Tipo, usuario = x.Usuario, fecha = x.Fecha, estatus = x.Estatus, registros = x.Registros ?? 0 }).ToList()
                 : new List<object>();
             return Json(new { productos, cargas, verHistorial = Puede("historial_cargas") });

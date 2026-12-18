@@ -83,7 +83,9 @@
                     </div>
                 </details>`}
             </div>
-            <div class="dw-ayuda">Sin marcar nada la ven todas las webs. La web manda sobre el mercado. Para otro precio en un mercado, duplica la carga y elige su web.</div>
+            <div class="dw-ayuda">${limitado   /* CAMBIO 150: el usuario limitado no puede cargar «para todas» */
+                ? 'Solo puedes cargar para tus webs: si no eliges ninguna, la carga queda para todas tus webs. Las demás webs no la ven.'
+                : 'Sin marcar nada la ven todas las webs. La web manda sobre el mercado. Para otro precio en un mercado, duplica la carga y elige su web.'}</div>
             <div class="dw-bloqueo" data-dw="bloqueo" hidden></div>`;
 
         const st = caja._dw = { tipo, o, limitado, cambiado: false, id: null };

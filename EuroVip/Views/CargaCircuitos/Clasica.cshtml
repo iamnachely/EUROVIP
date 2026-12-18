@@ -467,7 +467,7 @@ const CL = (() => {
 
         // pickers
         EV.picker($('#iCircuito'), {
-            url: q => `/Circuitos/Listar?q=${q}`, limpiar: false, min: 0,
+            url: q => `/Circuitos/Listar?catalogo=true&q=${q}`, limpiar: false, min: 0,   // CAMBIO 150: para cargar se ve todo el catálogo
             map: x => ({ valor: x.codigo, texto: `${x.codigo} — ${x.nombre}`, sub: `${x.noches} noches`, icono: 'bi-signpost-split' }),
             onSelect: m => elegirCircuito(m.valor)
         });

@@ -32,12 +32,16 @@ namespace EuroVip.Controllers
 
         // ------------------------------------------------------------ catálogo
 
-        [HttpGet] public async Task<IActionResult> Listar(string? q, string? pais) => Json(await _repo.ListarAsync(q, pais));
+        [HttpGet] public async Task<IActionResult> Listar(string? q, string? pais, bool catalogo = false) =>   // CAMBIO 150: un usuario limitado solo ve los circuitos con salidas de sus webs
+            Json(await _repo.ListarAsync(q, pais, await HttpContext.SqlSoloMiasAsync("SRV", "s.id_servicio"), soloConSalidas: !catalogo));   // catalogo = selector de las cargas: todos los circuitos (contando solo sus salidas)
+
+        /// <summary>CAMBIO 150: un usuario limitado solo toca las salidas de sus webs.</summary>
+        private async Task<IActionResult?> Ajena(int id) => await HttpContext.NoEsSuyaAsync("SRV", new[] { id }) is string m ? NotFound(new { mensaje = m }) : null;
 
         [HttpGet]
         public async Task<IActionResult> Obtener(string codigo)
         {
-            var c = await _repo.ObtenerAsync(codigo);
+            var c = await _repo.ObtenerAsync(codigo, await HttpContext.SqlSoloMiasAsync("SRV", "s.id_servicio"));   // CAMBIO 150: solo sus salidas
             return c is null ? NotFound(new { mensaje = "No encontramos ese circuito." }) : Json(c);
         }
 
@@ -102,6 +106,8 @@ namespace EuroVip.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Eliminar(string codigo)
         {
+            if (!(await HttpContext.PermisoWebsAsync()).Todas)   // CAMBIO 150: borrar el circuito borra las salidas de todas las webs
+                return BadRequest(new { mensaje = "Borrar el circuito borra también las salidas de otras webs: pídeselo a un administrador. Puedes borrar tus salidas una a una." });
             var c = await _repo.ObtenerAsync(codigo);
             if (c is null) return NotFound(new { mensaje = "No encontramos ese circuito." });
             await _repo.EliminarAsync(codigo);
@@ -115,6 +121,7 @@ namespace EuroVip.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EstadoSalida(int id, bool activo)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             var n = await _repo.CambiarEstadoSalidaAsync(id, activo);
             if (n == 0) return NotFound(new { mensaje = "No encontramos esa salida." });
             await Auditar("Circuito_SalidaEstado", new { id, activo }, id);
@@ -123,12 +130,13 @@ namespace EuroVip.Controllers
 
         // ---- Punto 7: editar una salida (precio, fechas, campaña, moneda, proveedor, categoría, origen) ----
         [HttpGet]
-        public async Task<IActionResult> Salida(int id) => await _repo.SalidaAsync(id) is { } s ? Json(s) : NotFound(new { mensaje = "No encontramos esa salida." });
+        public async Task<IActionResult> Salida(int id) => await Ajena(id) ?? (await _repo.SalidaAsync(id) is { } s ? Json(s) : NotFound(new { mensaje = "No encontramos esa salida." }));   // CAMBIO 150
 
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditarSalida([FromBody] CircuitoSalidaEditar dto)
         {
+            if (await Ajena(dto.Id_Servicio) is { } ajena) return ajena;   // CAMBIO 150
             if (!ModelState.IsValid) return Errores();
             using (var cnMin = _repo.Conexion())   // CAMBIO 139: precio mínimo de la vista Circuitos
                 if (await PreciosMinimos.ObtenerAsync(cnMin, PreciosMinimos.Circuitos) is decimal min && PreciosMinimos.Bajo(min, dto.PrecioTotal))
@@ -160,6 +168,7 @@ namespace EuroVip.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EliminarSalida(int id)
         {
+            if (await Ajena(id) is { } ajena) return ajena;   // CAMBIO 150
             await _repo.EliminarSalidaAsync(id);
             await HttpContext.BorrarDestinosAsync("SRV", new[] { id });   // CAMBIO 149
             await Auditar("Circuito_SalidaEliminar", new { id }, id);

@@ -59,6 +59,7 @@ namespace EuroVip.Repositories
             var dias = f.Dias.Where(d => d is >= 0 and <= 6).Distinct().ToArray();
             if (dias.Length is > 0 and < 7) { w.Add("((DATEPART(WEEKDAY, x.inicio) + @@DATEFIRST - 1) % 7) IN @dias"); p.Add("dias", dias); }
             if (f.ConVuelo is not null) { w.Add("x.conVuelo = @cv"); p.Add("cv", f.ConVuelo.Value); }
+            if (!string.IsNullOrEmpty(f.SoloMias)) w.Add(f.SoloMias);   // CAMBIO 150: usuario limitado = solo sus cargas
             // CAMBIO 149: solo las que ve esa web o ese mercado (la misma regla que usa la web pública)
             var web = (f.Web ?? "").Trim();
             if (web.Length > 2 && web[1] == ':')
