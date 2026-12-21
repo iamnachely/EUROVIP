@@ -33,6 +33,7 @@ namespace EuroVip.Controllers
             "EXC" => Yo.Puede("excursiones"),
             "TRA" => Yo.Puede("traslados"),
             "CRU" => Yo.Puede("cruceros"),
+            "HOT" => Yo.Puede("hoteles"),
             _ => false
         };
 
@@ -49,7 +50,8 @@ namespace EuroVip.Controllers
                 aviso = destinos && websListas ? null : CargaDestinos.FaltaScript,
                 mercados = await _destinos.MercadosAsync(),
                 webs = webs.Select(w => new { w.Id_Web, w.Nombre, w.Marca, w.Mercado, w.Id_Empresa, permitida = permiso.Puede(w.Id_Web) }),
-                permiso = new { todas = permiso.Todas, webs = permiso.Webs }
+                permiso = new { todas = permiso.Todas, webs = permiso.Webs },
+                tipos = await _destinos.TiposAsync()   // los que la base ya admite (HOT = hoteles, tras su script)
             });
         }
 

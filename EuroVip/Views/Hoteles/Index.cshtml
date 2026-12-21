@@ -542,6 +542,8 @@
         <option value="posicion">Posición en la web</option>
     </select>
 
+    <span id="hxWeb" data-dw-filtro></span>   @* Filtro «Web»: para qué web es cada hotel (tipo HOT) *@
+
     <span class="hx-spacer"></span>
 
     <div class="hx-seg" id="fVista" title="Vista">
@@ -897,6 +899,9 @@
                 <span class="msg"></span>
             </div>
         </div>
+
+        <!-- 5. ¿Para qué web es? (EuroVIP, GrupoVDT de cada país, marcas blancas). Sin elegir nada = todas las webs -->
+        <div data-quien-la-ve="HOT"></div>
         </div>
 
         <!-- 3. Información para el cliente: tab propio, todo opcional, un texto por fila -->
@@ -991,7 +996,7 @@ const HX = (() => {
         : `<div class="hx-ph"><b>${esc(iniciales(alt))}</b>${olaSvg}</div>`;
 
     // Hoteles solo en ES: no hay filtro de idioma, el servidor lo fija.
-    const estado = { q: '', estado: '', contenedor: '', orden: 'prioridad', pagina: 1, vista: localStorageGet('hx-vista') || 'grid' };
+    const estado = { q: '', estado: '', contenedor: '', web: '', orden: 'prioridad', pagina: 1, vista: localStorageGet('hx-vista') || 'grid' };
     let ultimos = [];
     let editandoId = null;
 
@@ -1150,11 +1155,12 @@ const HX = (() => {
     // ---------------- LISTADO ----------------
     async function cargar() {
         pintarSkeleton();
-        const p = new URLSearchParams({ q: estado.q, estado: estado.estado, contenedor: estado.contenedor, orden: estado.orden, pagina: estado.pagina, tam: estado.vista === 'grid' ? 12 : 20 });
+        const p = new URLSearchParams({ q: estado.q, estado: estado.estado, contenedor: estado.contenedor, orden: estado.orden, pagina: estado.pagina, tam: estado.vista === 'grid' ? 12 : 20, web: estado.web || '' });
         try {
             const d = await api('/Hoteles/Listar?' + p);
             ultimos = d.items;
             pintarResultados(d);
+            window.EVDestinos?.marcar('HOT', $('#hxResultados'));   // etiquetas: para qué web es cada hotel
             pintarStats(d.stats);
         } catch (e) {
             $('#hxResultados').innerHTML = `<div class="hx-empty"><h3>No pudimos cargar los hoteles</h3><p>${esc(e.message)}</p><button class="ev-btn" onclick="HX.recargar()"><i class="bi bi-arrow-clockwise"></i> Reintentar</button></div>`;
@@ -1185,7 +1191,7 @@ const HX = (() => {
     function pintarResultados(d) {
         const cont = $('#hxResultados');
         if (!d.items.length) {
-            const filtrando = estado.q || estado.estado !== '' || estado.contenedor;
+            const filtrando = estado.q || estado.estado !== '' || estado.contenedor || estado.web;
             cont.innerHTML = `
                 <div class="hx-empty">
                     <svg class="ill" viewBox="0 0 240 120" aria-hidden="true">
@@ -1221,6 +1227,7 @@ const HX = (() => {
                 <div class="hx-body">
                     ${EV.codigoInterno(h.codigo)}
                     <h3>${esc(h.id_Destino)}</h3>
+                    <span data-dw-id="${h.id_Servicio}"></span>
                     <span class="hx-reg" title="${esc(h.descripcion)}">${esc(h.descripcion)}</span>
                     ${h.precio_Proveedor ? `<div>${EVPrioridad.proveedor(h.precioWeb, h.precio_Proveedor)}</div>` : ''}
                     <div class="hx-meta">
@@ -1250,7 +1257,7 @@ const HX = (() => {
             <tbody>${items.map((h, n) => `
                 <tr style="--n:${n}">
                     <td>${h.imagen ? `<img class="hx-thumb" src="${esc(h.imagen)}" alt="" data-ini="${esc(iniciales(h.id_Destino))}" loading="lazy" onerror="HX._sinMini(this)">` : `<div class="hx-thumb">${esc(iniciales(h.id_Destino))}</div>`}</td>
-                    <td>${EV.codigoInterno(h.codigo, true)}<div class="hx-name">${EVPrioridad.estrella(h.peso)} ${esc(h.id_Destino)}</div><small style="color:var(--ev-muted)">${h.caratulaDestino && !esUrl(h.caratulaDestino) ? esc(h.caratulaDestino) + ' · ' : ''}#${h.id_Servicio}${h.nombre_Campanya ? ' · ' + esc(h.nombre_Campanya) : ''}</small></td>
+                    <td>${EV.codigoInterno(h.codigo, true)}<div class="hx-name">${EVPrioridad.estrella(h.peso)} ${esc(h.id_Destino)}</div><small style="color:var(--ev-muted)">${h.caratulaDestino && !esUrl(h.caratulaDestino) ? esc(h.caratulaDestino) + ' · ' : ''}#${h.id_Servicio}${h.nombre_Campanya ? ' · ' + esc(h.nombre_Campanya) : ''}</small><span data-dw-id="${h.id_Servicio}"></span></td>
                     <td><span class="hx-reg">${esc(h.descripcion)}</span></td>
                     <td><b>${h.precioWeb != null ? fmt(h.precioWeb) + ' ' + simbolo(h.id_Moneda) : '—'}</b>${h.precio_Proveedor ? '<br>' + EVPrioridad.proveedor(h.precioWeb, h.precio_Proveedor) : ''}</td>
                     <td>${esc(h.origen)} → ${esc(h.id_PaisDestino)}</td>
@@ -1597,6 +1604,7 @@ const HX = (() => {
         frm.reset();
         campo('Id_Servicio').value = '';
         valoresPorDefecto();
+        window.EVDestinos?.editar('HOT', null);   // ¿Para qué web es? (nuevo = todas, o las webs del usuario)
         $('#hInfo').innerHTML = EVCodigo.info({}, { plano: true });   // CAMBIO 130 · tab «Info. cliente»
         irPestana('principal');
         prioridad(null);
@@ -1619,6 +1627,7 @@ const HX = (() => {
             const h = await api('/Hoteles/Obtener?id=' + id);
             editandoId = id;
             frm.reset();
+            window.EVDestinos?.editar('HOT', id);   // ¿Para qué web es? de este hotel
             irPestana('principal');
             limpiarErrores();
             const set = (n, v) => { if (campo(n)) campo(n).value = v ?? ''; };
@@ -1703,6 +1712,7 @@ const HX = (() => {
         const avance = (p, paso) => barra?.poner(p, paso);
         try {
             avance(15, 'Guardando los datos del hotel…');
+            const dw = window.EVDestinos?.valor('HOT'); if (dw) dto.destinos = dw;   // ¿Para qué web es?
             const r = await api('/Hoteles/Guardar', { method: 'POST', body: JSON.stringify(dto) });
             avance(foto.nueva ? 40 : 85, foto.nueva ? 'Subiendo la foto…' : 'Datos guardados');
             let msgFoto = '';
@@ -1837,6 +1847,7 @@ const HX = (() => {
         grupo('#fVista', 'vista');
         $$('#fVista [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === estado.vista));
         $('#fOrden').addEventListener('change', e => { estado.orden = e.target.value; estado.pagina = 1; cargar(); });
+        window.EVDestinos?.filtroServidor($('#hxWeb'), v => { estado.web = v || ''; estado.pagina = 1; cargar(); }, 'HOT');   // filtro «Web»
         $('#fContenedor').addEventListener('change', e => { estado.contenedor = e.target.value; estado.pagina = 1; cargar(); });
 
         // Formulario: vista previa en vivo + combos por idioma
@@ -1891,7 +1902,7 @@ const HX = (() => {
         estado: (id, input) => cambiarEstado(id, input),
         pagina: n => { estado.pagina = n; cargar(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
         recargar: cargar,
-        limpiar: () => { $('#fQ').value = ''; $('#fQClear').style.display = 'none'; Object.assign(estado, { q: '', estado: '', contenedor: '', pagina: 1 }); $$('#fEstado [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === '')); $('#fContenedor').value = ''; cargar(); },
+        limpiar: () => { $('#fQ').value = ''; $('#fQClear').style.display = 'none'; Object.assign(estado, { q: '', estado: '', contenedor: '', web: '', pagina: 1 }); const ws = $('#hxWeb select'); if (ws) { ws.value = ''; const c = $('#hxWeb .dw-incl'); if (c) c.hidden = true; } $$('#fEstado [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === '')); $('#fContenedor').value = ''; cargar(); },
         // Si la URL de la imagen no carga, se muestra el placeholder con iniciales
         _sinImagen: img => {
             const d = document.createElement('div');

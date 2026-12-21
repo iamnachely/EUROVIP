@@ -194,6 +194,13 @@ namespace EuroVip.Controllers
             // Nada de nombres basura ("222") ni destinos que no existen o están mal escritos.
             if (await RevisarAsync(dto) is var (campo, mal))
                 return BadRequest(new { mensaje = mal, errores = new Dictionary<string, string> { [campo] = mal } });
+            // «¿Para qué web es?» se revisa ANTES de guardar (permiso del usuario, webs y mercados válidos), como en Excursiones
+            var (malWeb, permisoWeb, servWeb) = await HttpContext.RevisarDestinosAsync(dto.Destinos, dto.Id_Servicio is null, "HOT", dto.Id_Servicio);
+            var hotListo = (await servWeb.TiposAsync()).Contains("HOT");   // sin el script MULTIWEB_HOTELES el hotel se guarda como siempre (para todas)
+            if (malWeb is null && dto.Destinos?.Cambiado == true && !hotListo
+                && (dto.Destinos.Webs.Count + dto.Destinos.Mercados.Count + dto.Destinos.ExcluirWebs.Count + dto.Destinos.ExcluirMercados.Count) > 0)
+                malWeb = CargaDestinos.FaltaScriptHoteles;
+            if (malWeb is not null) return BadRequest(new { mensaje = malWeb, errores = new Dictionary<string, string> { ["Destinos"] = malWeb } });
             // CAMBIO 139: precio mínimo de la vista Hoteles
             using (var cnMin = HttpContext.RequestServices.GetRequiredService<ICircuitoRepository>().Conexion())
                 if (await PreciosMinimos.ObtenerAsync(cnMin, PreciosMinimos.Hoteles) is decimal min && PreciosMinimos.Bajo(min, dto.PrecioWeb))
@@ -206,9 +213,10 @@ namespace EuroVip.Controllers
                     var id = await _repo.CrearAsync(dto);
                     await InfoAsync(id, dto.Info);   // CAMBIO 130
                     await PorDefectoAsync(TipoMm, id, dto.CaratulaDestino, _img.Buscar(TipoImagen, dto.Id_Destino) is not null);
+                    var avisoWebNuevo = hotListo ? await HttpContext.GuardarDestinosAsync("HOT", id, dto.Destinos, permisoWeb, true) : "";
                     await Auditar("Hotel_Crear", id, dto);
                     _logger.LogInformation("Hotel {Id} creado por {Usuario}", id, User.Identity?.Name);
-                    return Json(new { ok = true, id, mensaje = $"¡Listo! \"{dto.Id_Destino}\" se agregó a la vitrina." });
+                    return Json(new { ok = true, id, mensaje = $"¡Listo! \"{dto.Id_Destino}\" se agregó a la vitrina." + avisoWebNuevo });
                 }
 
                 var antes = await _repo.ObtenerAsync(dto.Id_Servicio.Value);
@@ -216,6 +224,7 @@ namespace EuroVip.Controllers
                     return NotFound(new { mensaje = "Ese hotel ya no existe. Recarga la página." });
 
                 await _repo.EditarAsync(dto);
+                var avisoWeb = hotListo ? await HttpContext.GuardarDestinosAsync("HOT", dto.Id_Servicio.Value, dto.Destinos, permisoWeb, false) : "";
                 await InfoAsync(dto.Id_Servicio.Value, dto.Info);   // CAMBIO 130
                 await PorDefectoAsync(TipoMm, dto.Id_Servicio.Value, dto.CaratulaDestino, _img.Buscar(TipoImagen, dto.Id_Destino) is not null || _img.Buscar(TipoImagen, antes.Id_Destino ?? "") is not null);
                 await Auditar("Hotel_Editar", dto.Id_Servicio.Value, new { antes, despues = dto });
@@ -228,7 +237,7 @@ namespace EuroVip.Controllers
                     var siguenUsandola = (await _repo.NombresAsync()).Any(n => _img.NombreArchivo(n) == _img.NombreArchivo(antes.Id_Destino ?? ""));
                     movida = _img.Renombrar(TipoImagen, antes.Id_Destino ?? "", dto.Id_Destino, copiar: siguenUsandola);
                 }
-                return Json(new { ok = true, id = dto.Id_Servicio, mensaje = movida ? "Cambios guardados. La foto pasó al nombre nuevo." : "Cambios guardados." });
+                return Json(new { ok = true, id = dto.Id_Servicio, mensaje = (movida ? "Cambios guardados. La foto pasó al nombre nuevo." : "Cambios guardados.") + avisoWeb });
             }
             catch (Exception ex)
             {
@@ -478,6 +487,7 @@ namespace EuroVip.Controllers
             var eliminado = await _repo.EliminarAsync(id);
             if (eliminado is null) return NotFound(new { mensaje = "No encontramos ese hotel." });
             await _mm.EliminarProductoAsync(TipoMm, id.ToString());   // su foto (Eurovip.multimedia)
+            await HttpContext.BorrarDestinosAsync("HOT", new[] { id });   // y sus webs
             await Auditar("Hotel_Eliminar", id, eliminado);
             _logger.LogInformation("Hotel {Id} eliminado por {Usuario}", id, User.Identity?.Name);
             return Json(new { ok = true, mensaje = $"\"{eliminado.Id_Destino}\" se eliminó." });

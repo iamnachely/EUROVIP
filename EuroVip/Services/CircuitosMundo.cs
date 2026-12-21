@@ -1,3 +1,4 @@
+using EuroVip.Services;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -259,12 +260,13 @@ namespace EuroVip.Services
         /// </summary>
         private static async Task<int> SeccionAsync(System.Data.IDbConnection cn)
         {
+            var general = await HomePorWeb.SoloGeneralAsync(cn, "c.");   // CAMBIO 153: la sección de la Home general, no la copia de una web
             var id = await cn.ExecuteScalarAsync<int?>(@"
                 SELECT TOP 1 x.id FROM (
                     SELECT i.id_contenedor AS id, COUNT(*) AS n, 0 AS o FROM Eurovip.inicio i JOIN Eurovip.contenedores c ON c.id_contenedor = i.id_contenedor
-                     WHERE i.tipo_servicio = 'CIRCUITO' AND UPPER(i.id_idioma) = 'ES' GROUP BY i.id_contenedor
+                     WHERE i.tipo_servicio = 'CIRCUITO' AND UPPER(i.id_idioma) = 'ES'" + general + @" GROUP BY i.id_contenedor
                     UNION ALL
-                    SELECT id_contenedor, 0, 1 FROM Eurovip.contenedores WHERE UPPER(nombre) = @Seccion AND UPPER(id_idioma) = 'ES') x
+                    SELECT c.id_contenedor, 0, 1 FROM Eurovip.contenedores c WHERE UPPER(c.nombre) = @Seccion AND UPPER(c.id_idioma) = 'ES'" + general + @") x
                 ORDER BY x.o, x.n DESC, x.id", new { Seccion });
             if (id is int ya) return ya;
             return await cn.ExecuteScalarAsync<int>(@"INSERT INTO Eurovip.contenedores (nombre, posicion, estado, id_idioma, prioridad)
@@ -377,7 +379,7 @@ namespace EuroVip.Services
             // Pone al día los destinos (por si se eligieron circuitos antes de existir las tarjetas o se borró alguna)
             foreach (var pais in (await cn.QueryAsync<string>("SELECT DISTINCT id_paisDestino FROM Eurovip.inicio WHERE tipo_servicio = @Tipo AND id_idioma = 'ES'", new { Tipo })).ToList())
                 await SincronizarDestinoAsync(pais, null);
-            var sec = await cn.QueryFirstOrDefaultAsync<(int Id, bool Estado)?>("SELECT TOP 1 id_contenedor, estado FROM Eurovip.contenedores WHERE UPPER(nombre) = @Seccion AND UPPER(id_idioma) = 'ES' ORDER BY id_contenedor", new { Seccion });
+            var sec = await cn.QueryFirstOrDefaultAsync<(int Id, bool Estado)?>("SELECT TOP 1 id_contenedor, estado FROM Eurovip.contenedores WHERE UPPER(nombre) = @Seccion AND UPPER(id_idioma) = 'ES'" + await HomePorWeb.SoloGeneralAsync(cn) + " ORDER BY id_contenedor", new { Seccion });
             var destinos = (await cn.QueryAsync<TarjetaDestino>(@"
                 SELECT id AS Id, LOWER(id_paisDestino) AS Pais, id_destino AS Destino, descripcion AS Titulo, caratulaDestino AS Imagen,
                        CAST(precioWeb AS decimal(18,2)) AS Desde, LTRIM(RTRIM(id_moneda)) AS Moneda, programa_categoria AS Circuitos, programa_ciudades AS Ciudades,

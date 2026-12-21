@@ -48,15 +48,24 @@ namespace EuroVip.Controllers
         public IActionResult Index() => View();
 
         [HttpGet, ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]   // tras mover una tarjeta se ve lo guardado
-        public async Task<IActionResult> Datos()
+        public async Task<IActionResult> Datos([FromQuery(Name = "hw")] int? hw)
         {
+            var porWeb = await HomePorWeb.ListoAsync(_db);   // CAMBIO 152/153: ?hw=id_web = la Home de esa web (sus secciones y sus slides)
+            var webs = porWeb ? await HomePorWeb.WebsAsync(_db) : null;
+            var laWeb = hw is int w0 ? webs?.FirstOrDefault(x => x.Id_Web == w0) : null;
             // 26/11/2026: los tres grupos de consultas (tarjetas y slides, fotos y «fuera de la Home») van A LA VEZ, no una tras otra:
             // la pantalla esperaba la suma de todas (≈3 s) y ahora espera solo la más lenta.
-            var tDatos = _repo.DatosAsync();
+            var tDatos = _repo.DatosAsync(porWeb, laWeb?.Propia == true ? laWeb.Id_Web : null);
             var tFotos = FotosAsync();
             var tFuera = _repo.FueraDeHomeAsync();   // qué no sale en la Home y por qué (aviso en la pantalla)
             await Task.WhenAll(tDatos, tFotos, tFuera);
             var d = tDatos.Result;
+            if (porWeb)
+            {
+                d.PorWeb = true;
+                d.Webs = webs!;
+                if (laWeb is not null) await HomePorWeb.AplicarAsync(_db, d, laWeb);
+            }
             d.Imagenes = new HwImagenes { Web = Slider("Url"), Tablet = Slider("UrlMd"), Movil = Slider("UrlSm") };
             foreach (var s in d.Slides) s.Version = VersionSlide(s.Ruta);
             var f = tFotos.Result;
@@ -121,25 +130,40 @@ namespace EuroVip.Controllers
 
         // ================= SECCIONES =================
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> OrdenSecciones([FromBody] List<int> ids)
+        public async Task<IActionResult> OrdenSecciones([FromBody] List<int> ids, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            foreach (var id in ids) if (await DuenoSeccion(w, id) is { } malD) return malD;   // CAMBIO 153: solo secciones de esta web
             await _repo.OrdenContenedoresAsync(ids);
-            await Auditar("Home_OrdenSecciones", new { ids });
+            await Auditar(w is null ? "Home_OrdenSecciones" : "HomeWeb_OrdenSecciones", new { web = w, ids });
             return Json(new { ok = true });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Seccion([FromBody] HwContenedorDto dto)
+        public async Task<IActionResult> Seccion([FromBody] HwContenedorDto dto, [FromQuery(Name = "hw")] int? hw)
         {
             if (!ModelState.IsValid) return Error();
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            if (dto.Id_Contenedor is int ie && await DuenoSeccion(w, ie) is { } malD) return malD;   // CAMBIO 153
             var id = await _repo.GuardarContenedorAsync(dto);
-            await Auditar(dto.Id_Contenedor is null ? "Home_SeccionCrear" : "Home_SeccionEditar", dto);
-            return Json(new { ok = true, id, mensaje = dto.Id_Contenedor is null ? "Sección creada." : "Sección guardada." });
+            if (w is int iw && dto.Id_Contenedor is null) await HomePorWeb.SeccionDeLaWebAsync(_db, iw, id);   // nueva: solo de esta web
+            await Auditar((w is null ? "Home_" : "HomeWeb_") + (dto.Id_Contenedor is null ? "SeccionCrear" : "SeccionEditar"), new { web = w, dto });
+            return Json(new { ok = true, id, mensaje = dto.Id_Contenedor is null ? (w is null ? "Sección creada." : "Sección creada solo para esta web.") : "Sección guardada." });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> EliminarSeccion(int id)
+        public async Task<IActionResult> EliminarSeccion(int id, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            if (await DuenoSeccion(w, id) is { } malD) return malD;   // CAMBIO 153
+            if (w is int iw)
+            {
+                var nt = await HomePorWeb.TarjetasDeSeccionAsync(_db, iw, id);
+                await _repo.EliminarContenedorAsync(id);
+                await HomePorWeb.TarjetasSinSeccionAsync(_db, iw, id);
+                await Auditar("HomeWeb_SeccionEliminar", new { web = iw, id, tarjetas = nt });
+                return Json(new { ok = true, mensaje = nt > 0 ? $"Sección eliminada de esta web. Sus {nt} tarjeta(s) quedaron en «Sin sección» y no salen en esta web." : "Sección eliminada de esta web." });
+            }
             var n = await _repo.EliminarContenedorAsync(id);
             await Auditar("Home_SeccionEliminar", new { id, tarjetasMovidas = n });
             return Json(new { ok = true, mensaje = n > 0 ? $"Sección eliminada. Sus {n} tarjeta(s) quedaron en «Sin sección»." : "Sección eliminada." });
@@ -160,8 +184,11 @@ namespace EuroVip.Controllers
 
         // ================= TARJETAS =================
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> OrdenTarjetas([FromBody] HwOrdenDto dto)
+        public async Task<IActionResult> OrdenTarjetas([FromBody] HwOrdenDto dto, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            if (w is not null && dto.Id_Contenedor is int ic && await DuenoSeccion(w, ic) is { } malD) return malD;   // CAMBIO 153
+            if (w is int iw) { await HomePorWeb.OrdenTarjetasAsync(_db, iw, dto, Usuario); await Auditar("HomeWeb_OrdenTarjetas", new { web = iw, dto }); return Json(new { ok = true }); }
             await _repo.OrdenTarjetasAsync(dto);
             await Auditar("Home_OrdenTarjetas", dto);
             return Json(new { ok = true });
@@ -170,8 +197,15 @@ namespace EuroVip.Controllers
         public class EstadoDto { public int Id { get; set; } public bool Estado { get; set; } }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> EstadoTarjeta([FromBody] EstadoDto dto)
+        public async Task<IActionResult> EstadoTarjeta([FromBody] EstadoDto dto, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            if (w is int iw)
+            {
+                if (await HomePorWeb.EstadoTarjetaAsync(_db, iw, dto.Id, dto.Estado, Usuario) is string e) return BadRequest(new { mensaje = e });
+                await Auditar("HomeWeb_TarjetaEstado", new { web = iw, dto });
+                return Json(new { ok = true, mensaje = dto.Estado ? "Tarjeta visible en esta web." : "Tarjeta oculta en esta web (en las demás sigue igual)." });
+            }
             bool? r;
             try { r = await _repo.EstadoTarjetaAsync(dto.Id, dto.Estado); }
             catch (InvalidOperationException ex) { return BadRequest(new { mensaje = ex.Message }); }
@@ -242,21 +276,25 @@ namespace EuroVip.Controllers
 
         // ================= CARRUSEL =================
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> OrdenSlides([FromBody] List<int> ids)
+        public async Task<IActionResult> OrdenSlides([FromBody] List<int> ids, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            foreach (var id in ids) if (await DuenoSlide(w, id) is { } malD) return malD;   // CAMBIO 153: solo slides de esta web
             await _repo.OrdenSlidesAsync(ids);
-            await Auditar("Carrusel_Orden", new { ids });
+            await Auditar("Carrusel_Orden", new { web = w, ids });
             return Json(new { ok = true });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> Slide([FromBody] HwSlideDto dto)
+        public async Task<IActionResult> Slide([FromBody] HwSlideDto dto, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, malWeb) = await WebPropia(hw); if (malWeb is not null) return malWeb;
+            if (await DuenoSlide(w, dto.Id_Carrusel) is { } malD) return malD;   // CAMBIO 153: el slide es de esta web
             if (!string.IsNullOrWhiteSpace(dto.Url) && !dto.Url.StartsWith("http") && !dto.Url.StartsWith("/"))
                 return BadRequest(new { mensaje = "El enlace debe empezar por https:// o por /" });
             if (ErrorProgramacion(dto.Inicio, dto.Fin) is string mal) return BadRequest(new { mensaje = mal });
             if (!await _repo.EditarSlideAsync(dto)) return NotFound(new { mensaje = "No encontramos ese slide." });
-            await Auditar("Carrusel_Editar", dto);
+            await Auditar("Carrusel_Editar", new { web = w, dto });
             var prog = dto.Inicio is not null || dto.Fin is not null;
             return Json(new { ok = true, mensaje = prog ? "Slide guardado. Se activa y se desactiva solo según las fechas." : "Slide guardado." });
         }
@@ -273,8 +311,9 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         [RequestSizeLimit(3 * MaxImagen + 200_000)]
         public async Task<IActionResult> NuevoSlide([FromForm] string nombre, [FromForm] string orientacion, [FromForm] string? url, [FromForm] bool activo,
-                                                    [FromForm] DateTime? inicio, [FromForm] DateTime? fin, IFormFile? web, IFormFile? tablet, IFormFile? movil)
+                                                    [FromForm] DateTime? inicio, [FromForm] DateTime? fin, IFormFile? web, IFormFile? tablet, IFormFile? movil, [FromQuery(Name = "hw")] int? hw)
         {
+            var (hwId, malWeb) = await WebPropia(hw); if (malWeb is not null) return malWeb;
             if (web is null) return BadRequest(new { mensaje = "Sube al menos la imagen para web." });
             if (ErrorProgramacion(inicio, fin) is string malProg) return BadRequest(new { mensaje = malProg });
             var baseNombre = Regex.Replace((nombre ?? "").Trim(), @"[^A-Za-z0-9_\-]", "");
@@ -288,17 +327,28 @@ namespace EuroVip.Controllers
             var error = await GuardarImagenes(ruta, web, tablet ?? web, movil ?? web, nuevo: true);
             if (error is not null) return BadRequest(new { mensaje = error });
             var id = await _repo.CrearSlideAsync(ruta, orientacion, url, activo, inicio, fin);
+            if (hwId is int iw) await HomePorWeb.SlideDeLaWebAsync(_db, iw, id);   // creado desde la Home de una web: solo de esa web
             await Auditar("Carrusel_Crear", new { id, ruta, orientacion, url, activo, inicio, fin, tablet = tablet is not null, movil = movil is not null });
             return Json(new { ok = true, id, mensaje = "Slide creado." });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
         [RequestSizeLimit(3 * MaxImagen + 200_000)]
-        public async Task<IActionResult> ImagenesSlide([FromForm] int id, IFormFile? web, IFormFile? tablet, IFormFile? movil)
+        public async Task<IActionResult> ImagenesSlide([FromForm] int id, IFormFile? web, IFormFile? tablet, IFormFile? movil, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, malWeb) = await WebPropia(hw); if (malWeb is not null) return malWeb;
+            if (await DuenoSlide(w, id) is { } malD) return malD;   // CAMBIO 153
             var s = await _repo.SlideAsync(id);
             if (s is null) return NotFound(new { mensaje = "No encontramos ese slide." });
             if (web is null && tablet is null && movil is null) return BadRequest(new { mensaje = "Elige al menos una imagen." });
+            foreach (var (f, et) in new[] { (web, "web"), (tablet, "tablet"), (movil, "móvil") })   // antes de copiar nada, que las imágenes sirvan
+                if (f is not null && (f.Length > MaxImagen || await ImagenSegura.ExtensionAsync(f) is null)) return BadRequest(new { mensaje = $"La imagen {et} debe ser JPG, PNG o WebP de hasta 8 MB." });
+            if (await HomePorWeb.ListoAsync(_db))
+            {
+                // CAMBIO 153: si otra web (o la Home general) usa el mismo archivo, este slide pasa a uno propio antes de reemplazarlo
+                try { s.Ruta = await HomePorWeb.ArchivoPropioAsync(_db, id, new[] { "Fisico", "FisicoMd", "FisicoSm" }.Select(Slider).Where(c => !string.IsNullOrWhiteSpace(c)).ToList()); }
+                catch (Exception ex) { _logger.LogError(ex, "No se pudo separar el archivo del slide {Id}", id); return StatusCode(500, new { mensaje = "No se pudo preparar la imagen propia de este slide: " + ex.Message }); }
+            }
             var error = await GuardarImagenes(s.Ruta, web, tablet, movil, nuevo: false);
             if (error is not null) return BadRequest(new { mensaje = error });
             await Auditar("Carrusel_Imagenes", new { id, s.Ruta, web = web is not null, tablet = tablet is not null, movil = movil is not null });
@@ -306,8 +356,10 @@ namespace EuroVip.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> EliminarSlide(int id)
+        public async Task<IActionResult> EliminarSlide(int id, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, malWeb) = await WebPropia(hw); if (malWeb is not null) return malWeb;
+            if (await DuenoSlide(w, id) is { } malD) return malD;   // CAMBIO 153: se borra solo la de esta web
             var ruta = await _repo.EliminarSlideAsync(id);
             if (ruta is null) return NotFound(new { mensaje = "No encontramos ese slide." });
             await Auditar("Carrusel_Eliminar", new { id, ruta });   // los archivos de imagen se conservan (como BackTiTan)
@@ -315,17 +367,27 @@ namespace EuroVip.Controllers
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> SlideDestino([FromBody] HwSlideDestinoDto dto)
+        public async Task<IActionResult> SlideDestino([FromBody] HwSlideDestinoDto dto, [FromQuery(Name = "hw")] int? hw)
         {
             if (!ModelState.IsValid) return Error();
+            var (w, malWeb) = await WebPropia(hw); if (malWeb is not null) return malWeb;
+            if (await DuenoSlide(w, dto.Id_Carrusel) is { } malD) return malD;   // CAMBIO 153
+            if (dto.Id is int ip && await HomePorWeb.ListoAsync(_db) && await HomePorWeb.SlideDePrecioAsync(_db, ip) != dto.Id_Carrusel)
+                return BadRequest(new { mensaje = "Ese precio no es de este slide." });
             var id = await _repo.GuardarSlideDestinoAsync(dto);
             await Auditar("Carrusel_Precio", dto);
             return Json(new { ok = true, id, mensaje = "Precio guardado." });
         }
 
         [HttpPost, ValidateAntiForgeryToken]
-        public async Task<IActionResult> EliminarSlideDestino(int id)
+        public async Task<IActionResult> EliminarSlideDestino(int id, [FromQuery(Name = "hw")] int? hw)
         {
+            var (w, malWeb) = await WebPropia(hw); if (malWeb is not null) return malWeb;
+            if (await HomePorWeb.ListoAsync(_db))   // CAMBIO 153: el precio es de un slide de esta web
+            {
+                if (await HomePorWeb.SlideDePrecioAsync(_db, id) is not int sl) return NotFound(new { mensaje = "No encontramos ese precio." });
+                if (await DuenoSlide(w, sl) is { } malD) return malD;
+            }
             if (!await _repo.EliminarSlideDestinoAsync(id)) return NotFound(new { mensaje = "No encontramos ese precio." });
             await Auditar("Carrusel_PrecioEliminar", new { id });
             return Json(new { ok = true, mensaje = "Precio quitado del slide." });
@@ -448,6 +510,54 @@ namespace EuroVip.Controllers
         }
 
         private IActionResult Error() => BadRequest(new { mensaje = ModelState.Values.SelectMany(v => v.Errors).First().ErrorMessage });
+
+        // ================= CAMBIO 152 · HOME PROPIA POR WEB =================
+        private string Usuario => User.Identity?.Name ?? "desconocido";
+
+        /// <summary>?hw= vacío = Home general. Con web: la base tiene que admitirlo y la web tener su Home propia.</summary>
+        private async Task<(int? Web, IActionResult? Error)> WebPropia(int? hw)
+        {
+            if (hw is null) return (null, null);
+            if (!await HomePorWeb.ListoAsync(_db)) return (null, BadRequest(new { mensaje = HomePorWeb.FaltaScript }));
+            var w = (await HomePorWeb.WebsAsync(_db)).FirstOrDefault(x => x.Id_Web == hw);
+            if (w is null) return (null, NotFound(new { mensaje = "No encontramos esa web." }));
+            if (!w.Propia) return (null, BadRequest(new { mensaje = HomePorWeb.SinHomePropia }));
+            return (hw, null);
+        }
+
+        /// <summary>CAMBIO 153: la sección / el slide tiene que ser de la Home que se está organizando (la web elegida o la general).</summary>
+        private IActionResult? Dueno(int? w, (bool Existe, int? IdWeb) d, string que)
+        {
+            if (!d.Existe) return NotFound(new { mensaje = $"No encontramos {que}." });
+            return d.IdWeb == w ? null : BadRequest(new { mensaje = w is null ? "Eso es de la Home de una web: elige esa web arriba para cambiarlo."
+                : d.IdWeb is null ? "Eso es de la Home de EuroVIP (la general): elige «EuroVIP · Home general» arriba para cambiarlo." : HomePorWeb.DeOtraWeb });
+        }
+        private async Task<IActionResult?> DuenoSeccion(int? w, int id) =>
+            await HomePorWeb.ListoAsync(_db) ? Dueno(w, await HomePorWeb.DuenoSeccionAsync(_db, id), "esa sección") : null;
+        private async Task<IActionResult?> DuenoSlide(int? w, int id) =>
+            await HomePorWeb.ListoAsync(_db) ? Dueno(w, await HomePorWeb.DuenoSlideAsync(_db, id), "ese slide") : null;
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> CrearHomeWeb([FromQuery(Name = "hw")] int? hw)
+        {
+            if (hw is not int iw) return BadRequest(new { mensaje = "Elige una web." });
+            if (!await HomePorWeb.ListoAsync(_db)) return BadRequest(new { mensaje = HomePorWeb.FaltaScript });
+            var w = (await HomePorWeb.WebsAsync(_db)).FirstOrDefault(x => x.Id_Web == iw);
+            if (w is null) return NotFound(new { mensaje = "No encontramos esa web." });
+            await HomePorWeb.CrearAsync(_db, iw, Usuario);
+            await Auditar("HomeWeb_Crear", new { web = iw });
+            return Json(new { ok = true, mensaje = $"Home propia de {w.Nombre} creada: tiene sus propias secciones y slides, copiados de la Home general. Lo que cambies aquí solo afecta a {w.Nombre}." });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> QuitarHomeWeb([FromQuery(Name = "hw")] int? hw)
+        {
+            var (w, mal) = await WebPropia(hw); if (mal is not null) return mal;
+            var (ns, nc) = await HomePorWeb.QuitarAsync(_db, w!.Value);
+            await Auditar("HomeWeb_Quitar", new { web = w, seccionesPropias = ns, slidesPropios = nc });
+            var extra = (ns > 0 ? $" Se borraron sus {ns} sección(es)." : "") + (nc > 0 ? $" Se borraron sus {nc} slide(s) (los archivos de imagen se conservan)." : "");
+            return Json(new { ok = true, mensaje = "Esta web vuelve a usar la Home general." + extra });
+        }
 
         private Task Auditar(string tipo, object cambios) =>
             _db.AuditarAsync(tipo, Array.Empty<int>(), cambios, User.Identity?.Name ?? "desconocido",

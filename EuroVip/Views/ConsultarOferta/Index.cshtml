@@ -141,7 +141,7 @@
         <div class="ui-f"><label>Descuento % entre</label><div class="co-rango"><input type="number" id="fDD" placeholder="desde" min="0" step="0.5"><input type="number" id="fDH" placeholder="hasta" min="0" step="0.5"></div></div>
         <div class="ui-f"><label>Cargada entre</label><div class="co-rango"><input type="date" id="fApD"><input type="date" id="fApH"></div></div>
         <div class="ui-f"><label>Cargada por</label><select id="fUsuario"><option value="">Cualquiera</option></select></div>
-        <div class="ui-f" id="fWebF" hidden><label>Web <em>las que ve esa web</em></label><span id="fWeb" data-dw-filtro></span></div>   @* CAMBIO 149 *@
+        <div class="ui-f" id="fWebF" hidden><label>Web <em>cargadas para esa web</em></label><span id="fWeb" data-dw-filtro></span></div>   @* CAMBIO 149 *@
     </div>
     <div class="pie"><button type="button" class="ev-btn ghost" id="coLimpiar"><i class="bi bi-eraser"></i> Limpiar filtros</button><button type="button" class="ev-btn" id="coAplicar"><i class="bi bi-check2"></i> Aplicar filtros</button></div>
 </section>
@@ -205,7 +205,7 @@ const CO = (() => {
             Id_Alojamiento: $('#fHotel').dataset.valor ? +$('#fHotel').dataset.valor : null, Noches: n('#fNoches'),
             Activo: rapido.Activo === '' ? null : rapido.Activo === 'true', Codigo: s('#fCodigo'), Regimen: s('#fRegimen'),
             Mes: n('#fMes'), Dias: $$('#fDias .ui-pick.on').map(b => +b.dataset.d), ConVuelo: rapido.ConVuelo === '' ? null : rapido.ConVuelo === 'true',
-            Web: $('#fWeb select')?.value || null,   // CAMBIO 149
+            Web: (s => s?.value ? s.value + ($('#fWeb .dw-incl input')?.checked && /^[wm]:/.test(s.value) ? '+' : '') : null)($('#fWeb select')),   // CAMBIO 149 · «+» = también las de todas las webs
             Pasadas: $('#coPasadas').checked, Orden: $('#coOrden').value, Pagina: pagina, Tam: +$('#coTam').value
         };
     }
@@ -551,7 +551,7 @@ const CO = (() => {
                 set('#fDestino', g.Destino); set('#fPaisDestino', g.PaisDestino); set('#fPaisOrigen', g.PaisOrigen); set('#fOrigen', g.Origen); set('#fIniD', g.InicioDesde); set('#fIniH', g.InicioHasta);
                 set('#fMes', g.Mes); set('#fNoches', g.Noches); set('#fRegimen', g.Regimen); set('#fCodigo', g.Codigo); set('#fMoneda', g.Moneda); set('#fPD', g.PrecioDesde); set('#fPH', g.PrecioHasta);
                 set('#fDD', g.DescuentoDesde); set('#fDH', g.DescuentoHasta); set('#fApD', g.AperturaDesde); set('#fApH', g.AperturaHasta); set('#fUsuario', g.Usuario);
-                if (g.Web && $('#fWeb select')) $('#fWeb select').value = g.Web;   // CAMBIO 149
+                if (g.Web && $('#fWeb select')) { $('#fWeb select').value = g.Web.replace('+', ''); const c = $('#fWeb .dw-incl'); if (c) { c.hidden = !/^[wm]:/.test(g.Web); c.querySelector('input').checked = g.Web.endsWith('+'); } }   // CAMBIO 149
                 (g.Campanyas || []).forEach(c => { const i = $(`#fCamps input[value="${c}"]`); if (i) i.checked = true; });
                 (g.Dias || []).forEach(d => $(`#fDias [data-d="${d}"]`)?.classList.add('on'));
                 const seg = (f, v) => { const g2 = $(`.co-seg[data-f="${f}"]`); const b = $$('button', g2).find(x => x.dataset.v === v); if (b) { $$('button', g2).forEach(x => x.classList.toggle('on', x === b)); rapido[f] = v; } };

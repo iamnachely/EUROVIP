@@ -50,9 +50,10 @@
         const tipo = caja.dataset.quienLaVe;
         const o = await opciones();
         caja.classList.add('dw-box');
-        if (!o.disponible || !o.websListas) {
+        const sinTipo = o.disponible && o.websListas && Array.isArray(o.tipos) && !o.tipos.includes(tipo);   // HOT: falta su script
+        if (!o.disponible || !o.websListas || sinTipo) {
             caja.innerHTML = `<div class="dw-head"><i class="bi bi-globe2"></i><b>¿Para qué web es?</b></div>
-                <div class="dw-aviso"><i class="bi bi-info-circle"></i> ${esc(o.aviso || 'Todavía no disponible.')} Mientras tanto, la carga es para todas las webs.</div>`;
+                <div class="dw-aviso"><i class="bi bi-info-circle"></i> ${esc(sinTipo ? 'Esta base todavía no admite elegir web para este tipo de carga (falta correr su script).' : (o.aviso || 'Todavía no disponible.'))} Mientras tanto, la carga es para todas las webs.</div>`;
             caja._dw = { tipo, o, inactivo: true };
             return;
         }
@@ -208,29 +209,41 @@
     /** La misma regla que Eurovip.fnPortalCargaVisible: gana la fila de la web sobre la del mercado (y a igual nivel, excluir). */
     function visible(filas, idWeb, mercado) {
         if (!filas || !filas.length) return true;
-        const m = filas.filter(f => (idWeb && f.id_Web === idWeb) || (mercado && f.mercado === mercado))
-            .sort((a, b) => (a.id_Web ? 0 : 1) - (b.id_Web ? 0 : 1) || (b.excluir ? 1 : 0) - (a.excluir ? 1 : 0));
-        if (m.length) return !m[0].excluir;
+        const e = elegida(filas, idWeb, mercado);
+        if (e !== null) return e;
         return !filas.some(f => !f.excluir);
+    }
+    /** true = la carga se eligió para esa web (o su mercado) · false = se excluyó · null = no la nombra (va por «todas»). */
+    function elegida(filas, idWeb, mercado) {
+        const m = (filas || []).filter(f => (idWeb && f.id_Web === idWeb) || (mercado && f.mercado === mercado))
+            .sort((a, b) => (a.id_Web ? 0 : 1) - (b.id_Web ? 0 : 1) || (b.excluir ? 1 : 0) - (a.excluir ? 1 : 0));
+        return m.length ? !m[0].excluir : null;
     }
     /** Opciones del filtro: «Todas» + webs por marca + mercados. Valor «w:5» o «m:ES». */
     function opcionesFiltro(o) {
         const grupos = Object.keys(MARCAS).map(m => [m, o.webs.filter(w => w.marca === m)]).filter(([, l]) => l.length);
-        return '<option value="">Todas las webs</option>' +
+        return '<option value="">Todas las webs</option><option value="t:">Sin web elegida (para todas)</option>' +
             grupos.map(([m, l]) => `<optgroup label="${esc(MARCAS[m])}">${l.map(w => `<option value="w:${w.id_Web}">${esc(w.nombre)}</option>`).join('')}</optgroup>`).join('') +
             `<optgroup label="Mercados (todas sus webs)">${o.mercados.map(m => `<option value="m:${esc(m.codigo)}">${BANDERA[m.codigo] || ''} ${esc(m.nombre)}</option>`).join('')}</optgroup>`;
     }
     /** Pinta el <select> del filtro en un contenedor [data-dw-filtro] (solo si «¿Para qué web es?» está disponible). */
-    async function ponerFiltro(caja, alCambiar) {
+    /* Filtro «Web»: al elegir una web o un mercado salen SOLO las cargas elegidas para ella.
+       La casilla «+ las de todas las webs» suma las que no eligen web (también se ven en esa web). */
+    async function ponerFiltro(caja, alCambiar, tipo) {
         if (!caja) return null;
         const o = await opciones();
         if (!o.disponible || !o.websListas) return null;
-        caja.innerHTML = `<select class="ui-select" title="Para qué web es">${opcionesFiltro(o)}</select>`;
-        const s = caja.querySelector('select');
-        s.addEventListener('change', () => alCambiar?.(s.value));
-        return { o, select: s };
+        if (tipo && Array.isArray(o.tipos) && !o.tipos.includes(tipo)) return null;   // HOT: falta su script
+        caja.innerHTML = `<select class="ui-select" title="Para qué web es">${opcionesFiltro(o)}</select>
+            <label class="dw-incl" hidden title="Suma las cargas sin web elegida: también se ven en esa web"><input type="checkbox"> + las de todas las webs</label>`;
+        const s = caja.querySelector('select'), lbl = caja.querySelector('.dw-incl'), chk = lbl.querySelector('input');
+        const valor = () => s.value + (chk.checked && /^[wm]:/.test(s.value) ? '+' : '');
+        const cambio = () => { lbl.hidden = !/^[wm]:/.test(s.value); alCambiar?.(valor()); };
+        s.addEventListener('change', cambio);
+        chk.addEventListener('change', cambio);
+        return { o, select: s, valor };
     }
-    const listados = { SRV: [], EXC: [], TRA: [], CRU: [] };
+    const listados = { SRV: [], EXC: [], TRA: [], CRU: [], HOT: [] };
 
     /**
      * Listado que se filtra en el navegador (Excursiones, Traslados, Cruceros):
@@ -243,11 +256,27 @@
         const api = {
             pasa(id) {
                 if (!st.listo || !st.valor) return true;
-                const n = st.valor.slice(2);
-                if (st.valor[0] === 'w') { const w = st.o.webs.find(x => x.id_Web === +n); return visible(st.mapa[id], +n, w?.mercado || null); }
-                return visible(st.mapa[id], null, n);
+                const filas = st.mapa[id];
+                if (st.valor === 't:') return !filas || !filas.length;            // sin web elegida = para todas
+                const conTodas = st.valor.endsWith('+'), n = st.valor.slice(2).replace('+', '');
+                const w = st.valor[0] === 'w' ? st.o.webs.find(x => x.id_Web === +n) : null;
+                const idWeb = w ? +n : null, mercado = w ? (w.mercado || null) : n;
+                const e = elegida(filas, idWeb, mercado);
+                if (e !== null) return e;                                         // la nombra: elegida o excluida
+                return conTodas && visible(filas, idWeb, mercado);                // no la nombra: solo con la casilla
             },
             etiqueta(id) { return st.listo && st.mapa[id] ? `<span class="dw-tags">${etiquetasHtml(st.o, st.mapa[id])}</span>` : ''; },
+            /** Etiquetas de un grupo de cargas (las salidas de un circuito): sus webs, sin repetir, y «Todas» si alguna no elige web. */
+            etiquetaGrupo(ids) {
+                if (!st.listo || !ids.length) return '';
+                const webs = new Map(); let todas = false;
+                ids.forEach(id => {
+                    const incl = (st.mapa[id] || []).filter(x => !x.excluir);
+                    if (!incl.length) { todas = true; return; }
+                    incl.forEach(x => webs.set(x.id_Web ? 'w' + x.id_Web : 'm' + x.mercado, x));
+                });
+                return `<span class="dw-tags">${[...webs.values()].map(x => etiquetasHtml(st.o, [x])).join('')}${todas ? etiquetasHtml(st.o, []) : ''}</span>`;
+            },
             get activo() { return !!st.valor; },
             async refrescar() {
                 const o = await opciones();
@@ -259,15 +288,32 @@
             }
         };
         listados[tipo].push(api);
-        ponerFiltro(filtro, v => { st.valor = v; alCambiar?.(); });
+        ponerFiltro(filtro, v => { st.valor = v; alCambiar?.(); }, tipo);
         api.refrescar();
         return api;
     };
 
+    /**
+     * Listado de grupos (Circuitos: un circuito tiene varias salidas y cada salida dice para qué web es):
+     *   const dw = EVDestinos.listadoGrupo('SRV', { filtro: $('#cxWeb'), alCambiar: pintar });
+     *   … .filter(c => dw.pasa(c.servicios)) … ${dw.etiqueta(c.servicios)}      (servicios = ids de sus salidas)
+     * Pasa si ALGUNA de sus salidas pasa el filtro; un grupo sin salidas solo sale con «Todas las webs».
+     */
+    EVDestinos.listadoGrupo = function (tipo, opciones = {}) {
+        const api = EVDestinos.listado(tipo, opciones);
+        const ids = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(Number).filter(Boolean);
+        return {
+            pasa: v => { if (!api.activo) return true; const l = ids(v); return l.length > 0 && l.some(id => api.pasa(id)); },
+            etiqueta: v => api.etiquetaGrupo(ids(v)),
+            get activo() { return api.activo; },
+            refrescar: () => api.refrescar()
+        };
+    };
+
     /** Listado paginado en el servidor (Consultar ofertas): pone el filtro y devuelve su valor para la búsqueda. */
-    EVDestinos.filtroServidor = async function (caja, alCambiar) {
-        const r = await ponerFiltro(caja, alCambiar);
-        return () => r?.select.value || null;
+    EVDestinos.filtroServidor = async function (caja, alCambiar, tipo) {
+        const r = await ponerFiltro(caja, alCambiar, tipo);
+        return () => r?.valor() || null;
     };
 
     /**

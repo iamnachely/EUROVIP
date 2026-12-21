@@ -7,7 +7,8 @@ namespace EuroVip.Repositories
 {
     public interface IHomeWebRepository
     {
-        Task<HwDatos> DatosAsync();
+        /// <summary>porWeb: la base ya tiene la Home por web (CAMBIO 152): la general no muestra lo que es solo de una web.</summary>
+        Task<HwDatos> DatosAsync(bool porWeb = false, int? idWeb = null);
         Task OrdenContenedoresAsync(List<int> ids);
         Task<int> GuardarContenedorAsync(HwContenedorDto dto);
         Task<int> EliminarContenedorAsync(int id);
@@ -71,7 +72,7 @@ namespace EuroVip.Repositories
             FROM Eurovip.inicio i
                 LEFT JOIN Eurovip.campanya c ON c.id_campanya = i.id_campanya AND c.id_idioma = i.id_idioma";
 
-        public async Task<HwDatos> DatosAsync()
+        public async Task<HwDatos> DatosAsync(bool porWeb = false, int? idWeb = null)
         {
             using var cn = _db.Conexion();
             // Arregla las tarjetas EXCURSION / TRASLADO de la Home que falten o estén desactualizadas (no escribe si están bien)
@@ -81,17 +82,17 @@ namespace EuroVip.Repositories
             Task<List<T>> Q<T>(string sql, object? prm = null) => Task.Run(async () => { using var c = _db.Conexion(); return (await c.QueryAsync<T>(sql, prm)).ToList(); });
             var tConts = Q<HwContenedor>(@"
                 SELECT id_contenedor AS Id_Contenedor, nombre AS Nombre, posicion AS Posicion, CAST(ISNULL(estado, 1) AS bit) AS Estado, prioridad AS Prioridad
-                FROM Eurovip.contenedores WHERE UPPER(id_idioma) = @Idioma ORDER BY posicion, id_contenedor", new { Idioma });
+                FROM Eurovip.contenedores WHERE UPPER(id_idioma) = @Idioma" + (porWeb ? " AND ((@idWeb IS NULL AND id_web IS NULL) OR id_web = @idWeb)" : "") + @" ORDER BY posicion, id_contenedor", new { Idioma, idWeb });
             var tTarjetas = Q<HwTarjeta>(SelTarjeta + @"
                 WHERE i.id_idioma = @Idioma AND NOT (i.tipo_servicio = 'CIRCUITO_MUNDO' AND i.programa_codigo IS NOT NULL)   -- CAMBIO 135: se ve la tarjeta del destino; sus circuitos de Yourttoo se eligen en Circuitos
                 ORDER BY ISNULL(i.posicion_destino, 9999), i.id_destino", new { Idioma });
             var tSlides = Q<HwSlide>(@"
                 SELECT c.id_carrusel AS Id_Carrusel, c.orden AS Orden, RTRIM(c.orientacion) AS Orientacion, c.ruta AS Ruta, c.activo AS Activo, c.url AS Url,
-                       c.inicio_programado AS Inicio, c.fin_programado AS Fin,
-                       CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.carrusel x WHERE x.ruta = c.ruta AND x.id_idioma = c.id_idioma AND x.formato = '2') THEN 1 ELSE 0 END AS bit) AS TieneTablet,
-                       CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.carrusel x WHERE x.ruta = c.ruta AND x.id_idioma = c.id_idioma AND x.formato = '3') THEN 1 ELSE 0 END AS bit) AS TieneMovil
-                FROM Eurovip.carrusel c WHERE c.id_idioma = @Idioma AND ISNULL(c.formato, '1') = '1'
-                ORDER BY c.activo DESC, c.orden, c.id_carrusel", new { Idioma });
+                       c.inicio_programado AS Inicio, c.fin_programado AS Fin," + (porWeb ? " c.id_web AS Id_Web," : "") + @"
+                       CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.carrusel x WHERE x.ruta = c.ruta AND x.id_idioma = c.id_idioma AND x.formato = '2'" + (porWeb ? " AND ISNULL(x.id_web, 0) = ISNULL(c.id_web, 0)" : "") + @") THEN 1 ELSE 0 END AS bit) AS TieneTablet,
+                       CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.carrusel x WHERE x.ruta = c.ruta AND x.id_idioma = c.id_idioma AND x.formato = '3'" + (porWeb ? " AND ISNULL(x.id_web, 0) = ISNULL(c.id_web, 0)" : "") + @") THEN 1 ELSE 0 END AS bit) AS TieneMovil
+                FROM Eurovip.carrusel c WHERE c.id_idioma = @Idioma AND ISNULL(c.formato, '1') = '1'" + (porWeb ? " AND ((@idWeb IS NULL AND c.id_web IS NULL) OR c.id_web = @idWeb)" : "") + @"
+                ORDER BY c.activo DESC, c.orden, c.id_carrusel", new { Idioma, idWeb });
             var tDest = Q<HwSlideDestino>(@"
                 SELECT id AS Id, id_carrusel AS Id_Carrusel, origen AS Origen, destino AS Destino, precio AS Precio, id_campanya AS Id_Campanya, regimen AS Regimen
                 FROM Eurovip.carrucelDestino ORDER BY id");
@@ -406,13 +407,21 @@ namespace EuroVip.Repositories
             tx.Commit();
         }
 
+        /// <summary>CAMBIO 152/153: ¿la base ya tiene slides por web (carrusel.id_web)?</summary>
+        private static async Task<bool> HayDuenoAsync(System.Data.Common.DbConnection cn, System.Data.Common.DbTransaction? tx = null) =>
+            await cn.ExecuteScalarAsync<int>("SELECT CASE WHEN COL_LENGTH('Eurovip.carrusel', 'id_web') IS NOT NULL THEN 1 ELSE 0 END", transaction: tx) == 1;
+
+        /// <summary>Condición «misma web que el slide» para las versiones tablet/móvil (c1 = el slide, c2 = sus versiones).</summary>
+        private static async Task<string> MismoDuenoAsync(System.Data.Common.DbConnection cn) =>
+            await HayDuenoAsync(cn) ? " AND ISNULL(c2.id_web, 0) = ISNULL(c1.id_web, 0)" : "";
+
         public async Task<bool> EditarSlideAsync(HwSlideDto d)
         {
             using var cn = _db.Conexion();
             // la orientación se replica a tablet y móvil (mismo archivo)
             return await cn.ExecuteAsync(@"
                 UPDATE c2 SET c2.orientacion = @or FROM Eurovip.carrusel c1 JOIN Eurovip.carrusel c2 ON c2.ruta = c1.ruta AND c2.id_idioma = c1.id_idioma
-                WHERE c1.id_carrusel = @Id_Carrusel;
+                WHERE c1.id_carrusel = @Id_Carrusel" + await MismoDuenoAsync(cn) + @";
                 -- con fechas, «activo» lo decide la ventana (inicio ≤ ahora < fin); sin fechas manda el interruptor, como siempre
                 UPDATE Eurovip.carrusel SET url = @url, inicio_programado = @ini, fin_programado = @fin,
                        activo = CASE WHEN @ini IS NULL AND @fin IS NULL THEN @Activo
@@ -463,7 +472,8 @@ namespace EuroVip.Repositories
         public async Task<HwSlide?> SlideAsync(int id)
         {
             using var cn = _db.Conexion();
-            return await cn.QueryFirstOrDefaultAsync<HwSlide>(@"SELECT id_carrusel AS Id_Carrusel, orden AS Orden, RTRIM(orientacion) AS Orientacion, ruta AS Ruta, activo AS Activo, url AS Url
+            return await cn.QueryFirstOrDefaultAsync<HwSlide>(@"SELECT id_carrusel AS Id_Carrusel, orden AS Orden, RTRIM(orientacion) AS Orientacion, ruta AS Ruta, activo AS Activo, url AS Url,
+                       inicio_programado AS Inicio, fin_programado AS Fin
                 FROM Eurovip.carrusel WHERE id_carrusel = @id AND id_idioma = @Idioma", new { id, Idioma });
         }
 
@@ -475,11 +485,18 @@ namespace EuroVip.Repositories
             using var tx = cn.BeginTransaction();
             var ruta = await cn.ExecuteScalarAsync<string?>("SELECT ruta FROM Eurovip.carrusel WHERE id_carrusel = @id AND id_idioma = @Idioma", new { id, Idioma }, tx);
             if (ruta is null) { tx.Rollback(); return null; }
+            // CAMBIO 153: cada web tiene sus copias del slide (mismo archivo): se borran solo las del mismo dueño (la web o la Home general)
+            var porDueno = await HayDuenoAsync(cn, tx);
+            var dueno = porDueno ? " AND ISNULL(id_web, 0) = ISNULL((SELECT id_web FROM Eurovip.carrusel WHERE id_carrusel = @id), 0)" : "";
             await cn.ExecuteAsync(@"
-                DELETE FROM Eurovip.carrucelDestino WHERE id_carrusel IN (SELECT id_carrusel FROM Eurovip.carrusel WHERE ruta = @ruta AND id_idioma = @Idioma);
-                DELETE FROM Eurovip.carrusel WHERE ruta = @ruta AND id_idioma = @Idioma;
-                WITH o AS (SELECT id_carrusel, ROW_NUMBER() OVER (ORDER BY orden, id_carrusel) AS n FROM Eurovip.carrusel WHERE id_idioma = @Idioma AND ISNULL(formato, '1') = '1')
-                UPDATE c SET c.orden = o.n FROM Eurovip.carrusel c JOIN o ON o.id_carrusel = c.id_carrusel;", new { ruta, Idioma }, tx);
+                DECLARE @d TABLE (id_carrusel int);
+                INSERT INTO @d SELECT id_carrusel FROM Eurovip.carrusel WHERE ruta = @ruta AND id_idioma = @Idioma" + dueno + @";
+                DECLARE @w int = " + (porDueno ? "(SELECT id_web FROM Eurovip.carrusel WHERE id_carrusel = @id)" : "NULL") + @";
+                DELETE FROM Eurovip.carrucelDestino WHERE id_carrusel IN (SELECT id_carrusel FROM @d);
+                DELETE FROM Eurovip.carrusel WHERE id_carrusel IN (SELECT id_carrusel FROM @d);
+                WITH o AS (SELECT id_carrusel, ROW_NUMBER() OVER (ORDER BY orden, id_carrusel) AS n FROM Eurovip.carrusel
+                            WHERE id_idioma = @Idioma AND ISNULL(formato, '1') = '1'" + (porDueno ? " AND ISNULL(id_web, 0) = ISNULL(@w, 0)" : "") + @")
+                UPDATE c SET c.orden = o.n FROM Eurovip.carrusel c JOIN o ON o.id_carrusel = c.id_carrusel;", new { ruta, Idioma, id }, tx);
             tx.Commit();
             return ruta;
         }

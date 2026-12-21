@@ -236,6 +236,14 @@
     /* ---------- tabla ---------- */
     .hw-mini { width: 54px; height: 38px; border-radius: 9px; object-fit: cover; background: var(--ev-grad-soft); display: block; }
     @@media (max-width: 1000px) { .cr-dest { grid-template-columns: 1fr 1fr; } .cr-vistas { grid-template-columns: 1fr 1fr 1fr; } }
+    /* CAMBIO 152 · Home propia por web */
+    .hw-web { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:14px 0 4px; padding:12px 16px; border-radius:14px; background:var(--ev-card, #fff); box-shadow:0 1px 3px rgba(16,24,40,.08); }
+    .hw-web label { font-weight:700; display:flex; align-items:center; gap:8px; }
+    .hw-web select { min-width:260px; padding:7px 10px; border-radius:10px; border:1px solid #D0D5DD; font-weight:600; }
+    .hw-web .txt { flex:1 1 320px; color:var(--ev-muted); font-size:13px; }
+    .hw-web .txt b { color:inherit; }
+    .hw-web.propia { background:#ECFDF3; } .hw-web.lectura { background:#FFFAEB; }
+    .chips .wno { background:#FEE4E2; color:#B42318; } .chips .wcam { background:#E0F2FE; color:#026AA2; } .chips .wpro { background:#ECFDF3; color:#027A48; }
 </style>
 }
 
@@ -254,6 +262,9 @@
     </div>
     <div class="hw-kpis" id="hwKpis"></div>
 </section>
+
+<!-- CAMBIO 152: qué web se organiza (cada web tiene su Home propia; EuroVIP usa la Home general) -->
+<div class="hw-web" id="hwWeb" hidden></div>
 
 <!-- Lo que está cargado pero NO sale en la Home, con el motivo -->
 <div id="hwFuera"></div>
@@ -364,6 +375,8 @@ const HW = (() => {
     const $ = (s, el = document) => el.querySelector(s);
     const $$ = (s, el = document) => [...el.querySelectorAll(s)];
     const esc = EV.esc;
+    let HW = (() => { const q = new URLSearchParams(location.search).get('hw') || localStorage.getItem('hwWeb'); return q && /^\d+$/.test(q) ? +q : null; })();   // CAMBIO 152: web que se organiza (null = Home general)
+    const conWeb = u => HW ? u + (u.includes('?') ? '&' : '?') + 'hw=' + HW : u;
     let D = null, cat = null, dev = 'web', crFiltro = '1', rot = null, slideActual = null, tarjetaActual = null;
     const dT = EV.drawer($('#dTarjeta')), dS = EV.drawer($('#dSlide'));
     const tabs = EV.tabs($('#hwTabs'));
@@ -388,7 +401,8 @@ const HW = (() => {
     const tipoChip = { OFERTA: 'Solo Hotel', PAQUETES: 'Paquetes', CIRCUITO: 'Circuito', HOTEL: 'Hotel', EXCURSION: 'Excursiones', TRASLADO: 'Traslados', CRUCERO: 'Cruceros', COMBINADO: 'Combinado', CIRCUITO_MUNDO: 'Circuitos por destino' };
 
     async function cargar() {
-        D = await EV.api('/HomeWeb/Datos', { cache: 'no-store' });   // siempre lo último guardado (nunca la copia del navegador)
+        D = await EV.api(conWeb('/HomeWeb/Datos'), { cache: 'no-store' });
+        if (HW && !D.web) { HW = null; localStorage.removeItem('hwWeb'); }   // esa web ya no existe / la base aún no lo admite   // siempre lo último guardado (nunca la copia del navegador)
         pintarTodo();
     }
 
@@ -424,6 +438,7 @@ const HW = (() => {
     }
 
     function pintarTodo() {
+        pintarWeb();
         pintarFuera();
         const ts = todas(), vencidas = ts.filter(t => t.vigente === false && t.estado).length, ocultas = ts.filter(t => !t.estado).length;
         const activos = D.slides.filter(s => s.activo).length;
@@ -435,6 +450,34 @@ const HW = (() => {
         $('#nSlides').textContent = D.slides.length; $('#nTarjetas').textContent = ts.length;
         $('#tSec').innerHTML = '<option value="">Todas las secciones</option><option value="-1">Sin sección</option>' + D.contenedores.map(c => `<option value="${c.id_Contenedor}">${esc(c.nombre)}</option>`).join('');
         pintarSlider(); pintarSecciones(); activarOrden(); pintarCarrusel(); pintarTabla();
+    }
+
+    /** CAMBIO 152: selector «¿Qué web organizas?» y qué pasa al guardar (solo esa web o la Home general). */
+    function pintarWeb() {
+        const b = $('#hwWeb');
+        if (!D.porWeb) { b.hidden = false; b.className = 'hw-web lectura'; b.innerHTML = '<span class="txt"><i class="bi bi-info-circle"></i> Para tener una Home por web faltan los scripts <b>HOME_POR_WEB</b> y <b>HOME_WEB_PROPIA</b> en la base. Mientras tanto se organiza la Home general.</span>'; return; }
+        const w = D.web;
+        b.hidden = false; b.className = 'hw-web' + (w ? (w.propia ? ' propia' : ' lectura') : '');
+        b.innerHTML = `<label for="hwWebSel"><i class="bi bi-globe2"></i> ¿Qué web organizas?</label>
+            <select id="hwWebSel"><option value="">EuroVIP · Home general</option>${D.webs.map(x => `<option value="${x.id_Web}" ${w && w.id_Web === x.id_Web ? 'selected' : ''}>${esc(x.nombre)}${x.propia ? '' : ' (usa la general)'}</option>`).join('')}</select>
+            <span class="txt">${!w ? 'Estás en la Home de <b>EuroVIP</b> (la Home general): sus secciones y sus slides. Cada web tiene los suyos; elígela arriba para organizarla.'
+                : w.propia ? `Estás en la Home de <b>${esc(w.nombre)}</b>: todo lo que ves (secciones, tarjetas y slides) es <b>solo de esta web</b>. Lo que cambies aquí no toca EuroVIP ni las demás webs. Cada tarjeta enlaza la oferta más barata que esta web puede vender.`
+                : `<b>${esc(w.nombre)}</b> todavía usa la Home general (la ves con sus precios). Crea su Home propia para organizarla aparte.`}</span>
+            ${w ? (w.propia ? '<button type="button" class="ev-btn light sm" id="hwWebQuitar"><i class="bi bi-arrow-counterclockwise"></i> Volver a la Home general</button>'
+                           : '<button type="button" class="ev-btn aqua sm" id="hwWebCrear"><i class="bi bi-plus-circle"></i> Crear la Home propia de esta web</button>') : ''}`;
+        $('#hwWebSel').onchange = async e => {
+            HW = e.target.value ? +e.target.value : null;
+            HW ? localStorage.setItem('hwWeb', HW) : localStorage.removeItem('hwWeb');
+            const u = new URL(location.href); HW ? u.searchParams.set('hw', HW) : u.searchParams.delete('hw'); history.replaceState(null, '', u);
+            try { await cargar(); } catch (er) { EV.toast(er.message, 'err'); }
+        };
+        const cr = $('#hwWebCrear'); if (cr) cr.onclick = async () => { try { const r = await EV.post(conWeb('/HomeWeb/CrearHomeWeb'), {}); EV.toast(r.mensaje); await cargar(); } catch (er) { EV.toast(er.message, 'err'); } };
+        const qu = $('#hwWebQuitar'); if (qu) qu.onclick = async () => {
+            if (!await EV.confirmar({ titulo: `¿${esc(w.nombre)} vuelve a la Home general?`, peligro: true, si: 'Sí, volver a la general', texto: 'Se borran las secciones, los slides y el orden de las tarjetas de esta web (las imágenes se conservan). La Home de EuroVIP y las demás webs no cambian.' })) return;
+            try { const r = await EV.post(conWeb('/HomeWeb/QuitarHomeWeb'), {}); EV.toast(r.mensaje); await cargar(); } catch (er) { EV.toast(er.message, 'err'); }
+        };
+        // Sin Home propia la web se ve, pero no se ordena (guardar daría el aviso): se avisa en vez de dejar arrastrar
+        $('#hwMarco').style.opacity = w && !w.propia ? '.75' : '';
     }
 
     // ===================== VISTA: slider =====================
@@ -475,7 +518,7 @@ const HW = (() => {
         const c = carat(t), sin = sinSeccion(t);
         return `<div class="hw-card ${t.estado ? '' : 'oculta'} ${t.peso ? 'ev-con-prioridad' : ''}" data-t="${t.id}" title="Clic para editar · arrastra para mover">
             <div class="img" data-ini="${esc(EV.iniciales(t.id_Destino))}">${c ? `<img src="${esc(mini(c))}" alt="" loading="lazy" decoding="async" onerror="hwImgFallo(this)">` : esc(EV.iniciales(t.id_Destino))}
-                <div class="chips"><span>${tipoChip[t.tipo_Servicio] || esc(t.tipo_Servicio)}</span>${t.vigente === false ? '<span class="mal">Ya no se vende</span>' : ''}${t.estado ? '' : `<span class="oc">${sin ? 'Oculta · sin sección' : 'Oculta'}</span>`}</div>
+                <div class="chips"><span>${tipoChip[t.tipo_Servicio] || esc(t.tipo_Servicio)}</span>${t.vigente === false ? '<span class="mal">Ya no se vende</span>' : ''}${t.web_Visible === false ? '<span class="wno" title="Ninguna oferta de esta tarjeta está cargada para esta web">No sale en esta web</span>' : ''}${t.web_Cambiada ? `<span class="wcam" title="La más barata para esta web">Esta web: #${t.web_Id_Servicio}</span>` : ''}${t.estado ? '' : `<span class="oc">${sin ? 'Oculta · sin sección' : 'Oculta'}</span>`}</div>
                 <div class="acc"><button type="button" class="edt" data-foto="${t.id}" title="Cambiar la foto" aria-label="Cambiar la foto"><i class="bi bi-camera"></i></button>
                     <button type="button" class="edt" title="Editar tarjeta" aria-label="Editar tarjeta"><i class="bi bi-pencil"></i></button>
                     <button type="button" class="ojo" data-ojo="${t.id}" title="${sin ? 'Sin sección: arrástrala a una sección para que salga en la web' : t.estado ? 'Ocultar en la web' : 'Mostrar en la web'}" aria-label="${t.estado ? 'Ocultar en la web' : 'Mostrar en la web'}"><i class="bi ${t.estado ? 'bi-eye-slash' : 'bi-eye'}"></i></button></div></div>
@@ -557,7 +600,7 @@ const HW = (() => {
                 el.classList.add('hw-guardando');
                 try {
                     // Movida: en secciones con ★ prioridad el servidor le pone el puesto donde se soltó (si no, volvería a su lugar)
-                    await EV.post('/HomeWeb/OrdenTarjetas', { Id_Contenedor: sec === '' ? null : +sec, Ids: ids, Movida: id });
+                    await EV.post(conWeb('/HomeWeb/OrdenTarjetas'), { Id_Contenedor: sec === '' ? null : +sec, Ids: ids, Movida: id });
                     EV.toast(`Posición guardada: «${tituloCard(el)}» quedó en la posición ${pos} de ${ids.length} en ${nombreSec(cont)}.${prio ? ' La sección ordena por ★ prioridad: se le puso el puesto donde la soltaste.' : ''}`);
                     await cargar();
                     const nueva = document.querySelector(`.hw-card[data-t="${id}"]`);
@@ -578,7 +621,7 @@ const HW = (() => {
                 finGuia();
                 if (e.oldIndex === e.newIndex) return;
                 trasArrastre();
-                try { await EV.post('/HomeWeb/OrdenSecciones', $$('#hwSecciones .hw-sec').map(s => +s.dataset.sec)); EV.toast('Orden de secciones guardado.'); await cargar(); }
+                try { await EV.post(conWeb('/HomeWeb/OrdenSecciones'), $$('#hwSecciones .hw-sec').map(s => +s.dataset.sec)); EV.toast('Orden de secciones guardado.'); await cargar(); }
                 catch (err) { EV.toast(err.message, 'err'); cargar(); }
             }
         }));
@@ -598,7 +641,7 @@ const HW = (() => {
                 document.body.classList.remove('hw-ordenando');
                 if (e.oldDraggableIndex === e.newDraggableIndex) return;
                 trasArrastre();
-                try { await EV.post('/HomeWeb/OrdenSlides', $$('#crGrid .cr-card[data-mov]').map(s => +s.dataset.s)); EV.toast('Orden del carrusel guardado.'); await cargar(); }
+                try { await EV.post(conWeb('/HomeWeb/OrdenSlides'), $$('#crGrid .cr-card[data-mov]').map(s => +s.dataset.s)); EV.toast('Orden del carrusel guardado.'); await cargar(); }
                 catch (err) { EV.toast(err.message, 'err'); cargar(); }
             }
         });
@@ -673,7 +716,7 @@ const HW = (() => {
         if (i < 0 || j < 0 || j >= orden.length) return;
         [orden[i], orden[j]] = [orden[j], orden[i]];
         try {
-            await EV.post('/HomeWeb/OrdenSlides', orden);
+            await EV.post(conWeb('/HomeWeb/OrdenSlides'), orden);
             await cargar();
             EV.toast(`Slide movido a la posición ${j + 1}.`);
             const el = document.querySelector(`#crGrid .cr-card[data-s="${id}"] [data-smover][data-paso="${paso}"]:not(:disabled)`)
@@ -780,14 +823,14 @@ const HW = (() => {
         $('#pAdd').onclick = async () => {
             const dto = { Id_Carrusel: s.id_Carrusel, Origen: $('#pOri').value.trim(), Destino: $('#pDes').value.trim(), Id_Campanya: +$('#pCam').value, Regimen: $('#pReg').value || null, Precio: +$('#pPre').value || 0 };
             if (!dto.Origen || !dto.Destino) { EV.toast('Elige origen y destino.', 'err'); return; }
-            try { const r = await EV.post('/HomeWeb/SlideDestino', dto); s.destinos.push({ ...dto, id: r.id, origen: dto.Origen, destino: dto.Destino, precio: dto.Precio, id_Campanya: dto.Id_Campanya, regimen: dto.Regimen }); pintarPrecios(); pintarCarrusel(); EV.toast(r.mensaje); $('#pPre').value = ''; }
+            try { const r = await EV.post(conWeb('/HomeWeb/SlideDestino'), dto); s.destinos.push({ ...dto, id: r.id, origen: dto.Origen, destino: dto.Destino, precio: dto.Precio, id_Campanya: dto.Id_Campanya, regimen: dto.Regimen }); pintarPrecios(); pintarCarrusel(); EV.toast(r.mensaje); $('#pPre').value = ''; }
             catch (e) { EV.toast(e.message, 'err'); }
         };
         $$('.cr-vista .im', $('#sdForm')).forEach((el, k) => { el.title = 'Ver en grande'; el.onclick = () => verSlide(s.id_Carrusel, ['web', 'tablet', 'movil'][k]); });
         $$('[data-rep]', $('#sdForm')).forEach(inp => inp.onchange = async () => {
             const f = inp.files[0]; if (!f) return;
             const fd = new FormData(); fd.append('id', s.id_Carrusel); fd.append(inp.dataset.rep, f);
-            try { const r = await EV.post('/HomeWeb/ImagenesSlide', fd); EV.toast(r.mensaje); cargar(); const im = inp.closest('.cr-vista').querySelector('.im'); im.innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`; await cargar(); }
+            try { const r = await EV.post(conWeb('/HomeWeb/ImagenesSlide'), fd); EV.toast(r.mensaje); cargar(); const im = inp.closest('.cr-vista').querySelector('.im'); im.innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`; await cargar(); }
             catch (e) { EV.toast(e.message, 'err'); }
         });
         dS.abrir();
@@ -810,12 +853,12 @@ const HW = (() => {
         });
         $$('[data-ddel]', $('#sPrecios')).forEach(b => b.onclick = async () => {
             const d = s.destinos[+b.dataset.ddel];
-            try { const r = await EV.post(`/HomeWeb/EliminarSlideDestino?id=${d.id}`, {}); s.destinos.splice(+b.dataset.ddel, 1); pintarPrecios(); pintarCarrusel(); pintarSlider(); EV.toast(r.mensaje); }
+            try { const r = await EV.post(conWeb(`/HomeWeb/EliminarSlideDestino?id=${d.id}`), {}); s.destinos.splice(+b.dataset.ddel, 1); pintarPrecios(); pintarCarrusel(); pintarSlider(); EV.toast(r.mensaje); }
             catch (e) { EV.toast(e.message, 'err'); }
         });
     }
     async function guardarPrecio(d) {
-        try { await EV.post('/HomeWeb/SlideDestino', { Id: d.id, Id_Carrusel: slideActual.id_Carrusel, Origen: d.origen, Destino: d.destino, Precio: d.precio, Id_Campanya: d.id_Campanya, Regimen: d.regimen }); EV.toast('Precio guardado.'); pintarCarrusel(); pintarSlider(); }
+        try { await EV.post(conWeb('/HomeWeb/SlideDestino'), { Id: d.id, Id_Carrusel: slideActual.id_Carrusel, Origen: d.origen, Destino: d.destino, Precio: d.precio, Id_Campanya: d.id_Campanya, Regimen: d.regimen }); EV.toast('Precio guardado.'); pintarCarrusel(); pintarSlider(); }
         catch (e) { EV.toast(e.message, 'err'); }
     }
 
@@ -823,7 +866,7 @@ const HW = (() => {
         if (!slideActual) return guardarNuevoSlide();
         const prog = leerProg(); if (prog.error) { EV.toast(prog.error, 'err'); return; }
         try {
-            const r = await EV.post('/HomeWeb/Slide', { Id_Carrusel: slideActual.id_Carrusel, Orientacion: $('#sOri').value, Url: $('#sUrl').value.trim() || null, Activo: $('#sAct').checked, ...prog });
+            const r = await EV.post(conWeb('/HomeWeb/Slide'), { Id_Carrusel: slideActual.id_Carrusel, Orientacion: $('#sOri').value, Url: $('#sUrl').value.trim() || null, Activo: $('#sAct').checked, ...prog });
             EV.toast(r.mensaje); dS.cerrar(); cargar();
         } catch (e) { EV.toast(e.message, 'err'); }
     }
@@ -870,7 +913,7 @@ const HW = (() => {
         fd.append('nombre', nom); fd.append('orientacion', $('#sOri').value); fd.append('url', $('#sUrl').value.trim()); fd.append('activo', $('#sAct').checked);
         ['web', 'tablet', 'movil'].forEach(k => f[k] && fd.append(k, f[k]));
         const b = $('#sdGuardar'), html = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="ui-spin"></span> Subiendo…';
-        try { const r = await EV.post('/HomeWeb/NuevoSlide', fd); EV.toast(r.mensaje); await cargar(); abrirSlide(r.id); }
+        try { const r = await EV.post(conWeb('/HomeWeb/NuevoSlide'), fd); EV.toast(r.mensaje); await cargar(); abrirSlide(r.id); }
         catch (e) { EV.toast(e.message, 'err'); }
         finally { b.disabled = false; b.innerHTML = html; }
     }
@@ -978,7 +1021,7 @@ const HW = (() => {
     async function estadoTarjeta(id) {
         const t = todas().find(x => x.id === id); if (!t) return;
         if (!t.estado && sinSeccion(t)) { EV.toast('Esta tarjeta no tiene sección: arrástrala a una sección y saldrá en la web sola.', 'err'); return; }
-        try { const r = await EV.post('/HomeWeb/EstadoTarjeta', { Id: id, Estado: !t.estado }); EV.toast(r.mensaje, 'ok', { texto: 'Deshacer', accion: async () => { await EV.post('/HomeWeb/EstadoTarjeta', { Id: id, Estado: t.estado }); cargar(); } }); cargar(); }
+        try { const r = await EV.post(conWeb('/HomeWeb/EstadoTarjeta'), { Id: id, Estado: !t.estado }); EV.toast(r.mensaje, 'ok', { texto: 'Deshacer', accion: async () => { await EV.post(conWeb('/HomeWeb/EstadoTarjeta'), { Id: id, Estado: t.estado }); cargar(); } }); cargar(); }
         catch (e) { EV.toast(e.message, 'err'); }
     }
 
@@ -1011,13 +1054,13 @@ const HW = (() => {
             const nombre = await EV.pedir({ titulo: 'Nueva sección de la Home', etiqueta: 'Nombre de la sección', si: 'Crear sección', icono: 'plus-lg', maxlength: 60,
                 ayuda: 'Ej. 🌴 CARIBE, ☀️ OFERTAS DE VERANO. Puedes poner emojis (en Windows: tecla Windows + punto). Luego arrastra tarjetas a la sección.' });
             if (!nombre?.trim()) return;
-            try { const r = await EV.post('/HomeWeb/Seccion', { Nombre: nombre.trim(), Estado: true }); EV.toast(r.mensaje); cargar(); } catch (e) { EV.toast(e.message, 'err'); }
+            try { const r = await EV.post(conWeb('/HomeWeb/Seccion'), { Nombre: nombre.trim(), Estado: true }); EV.toast(r.mensaje); cargar(); } catch (e) { EV.toast(e.message, 'err'); }
         };
         // ★ Prioridad de la sección: ordena sus tarjetas por prioridad y precio (como la web)
         document.addEventListener('change', async e => {
             const sp = e.target.closest('[data-secprio]'); if (!sp) return;
             const c = D.contenedores.find(x => x.id_Contenedor === +sp.dataset.secprio);
-            try { await EV.post('/HomeWeb/Seccion', { Id_Contenedor: c.id_Contenedor, Nombre: c.nombre, Estado: c.estado, Prioridad: sp.checked });
+            try { await EV.post(conWeb('/HomeWeb/Seccion'), { Id_Contenedor: c.id_Contenedor, Nombre: c.nombre, Estado: c.estado, Prioridad: sp.checked });
                   EV.toast(sp.checked ? `«${c.nombre}»: las tarjetas se ordenan por ★ prioridad y después por precio.` : `«${c.nombre}»: vuelve al orden a mano.`); cargar(); }
             catch (er) { sp.checked = !sp.checked; EV.toast(er.message, 'err'); }
         });
@@ -1030,19 +1073,19 @@ const HW = (() => {
             const sed = e.target.closest('[data-sed]'); if (sed) return abrirSlide(+sed.dataset.sed);
             const mov = e.target.closest('[data-smover]'); if (mov) return moverSlide(+mov.dataset.smover, +mov.dataset.paso);
             const so = e.target.closest('[data-secojo]');
-            if (so) { const c = D.contenedores.find(x => x.id_Contenedor === +so.dataset.secojo); try { const r = await EV.post('/HomeWeb/Seccion', { Id_Contenedor: c.id_Contenedor, Nombre: c.nombre, Estado: !c.estado }); EV.toast(c.estado ? 'Sección oculta en la web.' : 'Sección visible en la web.'); cargar(); } catch (er) { EV.toast(er.message, 'err'); } return; }
+            if (so) { const c = D.contenedores.find(x => x.id_Contenedor === +so.dataset.secojo); try { const r = await EV.post(conWeb('/HomeWeb/Seccion'), { Id_Contenedor: c.id_Contenedor, Nombre: c.nombre, Estado: !c.estado }); EV.toast(c.estado ? 'Sección oculta en la web.' : 'Sección visible en la web.'); cargar(); } catch (er) { EV.toast(er.message, 'err'); } return; }
             const sr = e.target.closest('[data-secren]');
             if (sr) { const c = D.contenedores.find(x => x.id_Contenedor === +sr.dataset.secren); const n = await EV.pedir({ titulo: 'Cambiar nombre de la sección', etiqueta: 'Nombre', valor: c.nombre, maxlength: 60, ayuda: 'Puedes poner emojis (en Windows: tecla Windows + punto). Ej. 🚐 TRASLADOS' }); if (!n?.trim() || n.trim() === c.nombre) return;
-                try { const r = await EV.post('/HomeWeb/Seccion', { Id_Contenedor: c.id_Contenedor, Nombre: n.trim(), Estado: c.estado }); EV.toast(r.mensaje); cargar(); } catch (er) { EV.toast(er.message, 'err'); } return; }
+                try { const r = await EV.post(conWeb('/HomeWeb/Seccion'), { Id_Contenedor: c.id_Contenedor, Nombre: n.trim(), Estado: c.estado }); EV.toast(r.mensaje); cargar(); } catch (er) { EV.toast(er.message, 'err'); } return; }
             const sd = e.target.closest('[data-secdel]');
             if (sd) { const c = D.contenedores.find(x => x.id_Contenedor === +sd.dataset.secdel);
                 if (!await EV.confirmar({ titulo: `¿Eliminar la sección ${c.nombre}?`, peligro: true, si: 'Sí, eliminar', texto: c.tarjetas.length ? `Sus <b>${c.tarjetas.length}</b> tarjetas NO se borran: pasan a «Sin sección».` : 'La sección está vacía.' })) return;
-                try { const r = await EV.post(`/HomeWeb/EliminarSeccion?id=${c.id_Contenedor}`, {}); EV.toast(r.mensaje); cargar(); } catch (er) { EV.toast(er.message, 'err'); } }
+                try { const r = await EV.post(conWeb(`/HomeWeb/EliminarSeccion?id=${c.id_Contenedor}`), {}); EV.toast(r.mensaje); cargar(); } catch (er) { EV.toast(er.message, 'err'); } }
         });
         document.addEventListener('change', async e => {
             const sa = e.target.closest('[data-sact]');
             if (sa) { const s = D.slides.find(x => x.id_Carrusel === +sa.dataset.sact);
-                try { await EV.post('/HomeWeb/Slide', { Id_Carrusel: s.id_Carrusel, Orientacion: s.orientacion, Url: s.url, Activo: sa.checked }); EV.toast(sa.checked ? 'Slide activo en la web.' : 'Slide desactivado.'); cargar(); } catch (er) { EV.toast(er.message, 'err'); sa.checked = !sa.checked; } }
+                try { await EV.post(conWeb('/HomeWeb/Slide'), { Id_Carrusel: s.id_Carrusel, Orientacion: s.orientacion, Url: s.url, Activo: sa.checked, Inicio: s.inicio || null, Fin: s.fin || null }); EV.toast(sa.checked ? 'Slide activo en la web.' : 'Slide desactivado.'); cargar(); } catch (er) { EV.toast(er.message, 'err'); sa.checked = !sa.checked; } }
             const tv = e.target.closest('[data-tvis]'); if (tv) estadoTarjeta(+tv.dataset.tvis);
         });
         $('#crFiltro').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; crFiltro = b.dataset.v; $$('#crFiltro .ui-pick').forEach(x => x.classList.toggle('on', x === b)); pintarCarrusel(); });
@@ -1058,7 +1101,7 @@ const HW = (() => {
         $('#sdEliminar').onclick = async () => {
             const s = slideActual; if (!s) return;
             if (!await EV.confirmar({ titulo: '¿Eliminar este slide?', peligro: true, si: 'Sí, eliminar', texto: `Se quita <b>${esc(s.ruta)}</b> del carrusel (web, tablet y móvil) con sus precios. Si solo quieres que no salga, desactívalo.` })) return;
-            try { const r = await EV.post(`/HomeWeb/EliminarSlide?id=${s.id_Carrusel}`, {}); EV.toast(r.mensaje); dS.cerrar(); cargar(); } catch (e) { EV.toast(e.message, 'err'); }
+            try { const r = await EV.post(conWeb(`/HomeWeb/EliminarSlide?id=${s.id_Carrusel}`), {}); EV.toast(r.mensaje); dS.cerrar(); cargar(); } catch (e) { EV.toast(e.message, 'err'); }
         };
         $$('[data-cerrar]').forEach(b => b.onclick = () => { dT.cerrar(); dS.cerrar(); });
         document.addEventListener('keydown', e => {

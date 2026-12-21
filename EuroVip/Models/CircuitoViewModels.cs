@@ -9,6 +9,8 @@ namespace EuroVip.Models
     {
         /// <summary>Código interno de las cargas del circuito (servicio.codigo_interno); si hay varios, separados por « · ».</summary>
         public string? Codigo_Interno { get; set; }
+        /// <summary>Ids de sus salidas (servicio), separados por coma: filtro «Web» y etiquetas de para qué web es cada circuito.</summary>
+        public string? Servicios { get; set; }
         public string Codigo { get; set; } = "";
         public string Nombre { get; set; } = "";
         public short Noches { get; set; }

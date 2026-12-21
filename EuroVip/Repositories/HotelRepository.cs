@@ -74,6 +74,9 @@ namespace EuroVip.Repositories
             if (f.Estado is 0 or 1) { where.Add("ISNULL(i.estado, 1) = @estado"); p.Add("estado", f.Estado); }
             if (f.Contenedor is > 0) { where.Add("i.id_contenedor = @contenedor"); p.Add("contenedor", f.Contenedor); }
             if (f.Campanya is > 0) { where.Add("i.id_campanya = @campanya"); p.Add("campanya", f.Campanya); }
+            // Filtro «Web» (tipo HOT): solo números y códigos de 2 letras, armado en CargaDestinos
+            var filtroWeb = EuroVip.Services.CargaDestinos.SqlFiltroWeb(f.Web, "HOT", "i.id_servicio");
+            if (filtroWeb.Length > 0) where.Add(filtroWeb);
 
             var orden = f.Orden switch
             {
@@ -288,8 +291,9 @@ namespace EuroVip.Repositories
         public async Task<IEnumerable<Contenedor>> ContenedoresAsync(string idioma)
         {
             using var cn = Conexion();
+            // CAMBIO 153: las secciones de la Home general (las copias de cada web se organizan en Home de la web)
             return await cn.QueryAsync<Contenedor>(
-                "SELECT id_contenedor, nombre, posicion, estado, id_idioma FROM Eurovip.contenedores WHERE id_idioma = @idioma AND estado = 1 ORDER BY posicion",
+                "SELECT id_contenedor, nombre, posicion, estado, id_idioma FROM Eurovip.contenedores WHERE id_idioma = @idioma AND estado = 1" + await HomePorWeb.SoloGeneralAsync(cn) + " ORDER BY posicion",
                 new { idioma = idioma.Trim().ToLowerInvariant() });
         }
 

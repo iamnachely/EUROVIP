@@ -17,7 +17,9 @@ namespace EuroVip.Services
     /// </summary>
     public class CargaDestinos
     {
-        public static readonly string[] Tipos = { "SRV", "EXC", "TRA", "CRU" };
+        public static readonly string[] Tipos = { "SRV", "EXC", "TRA", "CRU", "HOT" };   // HOT = hoteles de la vitrina (Eurovip.inicio), script MULTIWEB_HOTELES
+        public const string FaltaScriptHoteles = "Esta base de datos todavía no tiene «¿Para qué web es?» para los hoteles (falta correr el script MULTIWEB_HOTELES). "
+                                               + "Deja «Todas las webs» o pide que se corra el script.";
         public const string FaltaScript = "Esta base de datos todavía no tiene «¿Para qué web es?» (falta correr el script de Multiweb, CAMBIO 149). "
                                         + "Deja «Todas las webs» o pide que se corra el script.";
 
@@ -45,6 +47,14 @@ namespace EuroVip.Services
                 return (r.Destinos == 1, r.Webs == 1);
             }
             finally { if (propia) cn.Dispose(); }
+        }
+
+        /// <summary>Tipos de carga que la base ya admite (Eurovip.tipo_carga): HOT solo después del script MULTIWEB_HOTELES.</summary>
+        public async Task<List<string>> TiposAsync()
+        {
+            if (!(await DisponibleAsync()).Destinos) return new();
+            using var cn = Conexion();
+            return (await cn.QueryAsync<string>("SELECT RTRIM(codigo) FROM Eurovip.tipo_carga")).ToList();
         }
 
         // ── Catálogos ──
@@ -277,6 +287,33 @@ namespace EuroVip.Services
             var webs = p.Webs.Count == 0 ? "-1" : string.Join(",", p.Webs.Select(w => w.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             return $@"{columnaId} IN (SELECT cdm.id_carga FROM Eurovip.carga_destino cdm WHERE cdm.tipo_carga = '{tipo}' GROUP BY cdm.id_carga
                       HAVING SUM(CASE WHEN cdm.excluir = 1 OR cdm.id_web IS NULL OR cdm.id_web NOT IN ({webs}) THEN 1 ELSE 0 END) = 0)";
+        }
+
+        /// <summary>
+        /// Filtro «Web» de los listados del BackOffice, como condición SQL sobre la columna del id (ej. "s.id_servicio"); "" = sin filtro.
+        /// «w:5» / «m:ES» = solo las cargas ELEGIDAS para esa web o mercado (y que esa web ve); con «+» al final también las que no
+        /// eligen web (se ven en todas); «t:» = solo las que no eligen web. Solo números y códigos de 2 letras: no hay texto libre en el SQL.
+        /// </summary>
+        public static string SqlFiltroWeb(string? web, string tipo, string columnaId)
+        {
+            if (!Tipos.Contains(tipo)) throw new ArgumentException("Tipo de carga desconocido.", nameof(tipo));
+            web = (web ?? "").Trim();
+            if (web == "t:")
+                return $"NOT EXISTS (SELECT 1 FROM Eurovip.carga_destino cdt WHERE cdt.tipo_carga = '{tipo}' AND cdt.id_carga = {columnaId})";
+            if (web.Length < 3 || web[1] != ':') return "";
+            var conTodas = web.EndsWith('+');
+            var cod = web[2..].TrimEnd('+');
+            string idWeb, mer;
+            if (web[0] == 'w' && int.TryParse(cod, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0)
+            { idWeb = n.ToString(System.Globalization.CultureInfo.InvariantCulture); mer = $"(SELECT wb.mercado FROM Eurovip.web wb WHERE wb.id_web = {idWeb})"; }
+            else if (web[0] == 'm' && cod.Length == 2 && cod.All(char.IsAsciiLetter))
+            { idWeb = "NULL"; mer = $"'{cod.ToUpperInvariant()}'"; }
+            else return "";
+            return $@"EXISTS (SELECT 1 FROM (SELECT {mer} AS mer) k CROSS APPLY Eurovip.fnPortalCargaVisible('{tipo}', {columnaId}, k.mer, {idWeb}) v WHERE v.visible = 1"
+                   + (conTodas ? "" : $@"
+                       AND EXISTS (SELECT 1 FROM Eurovip.carga_destino cde WHERE cde.tipo_carga = '{tipo}' AND cde.id_carga = {columnaId}
+                                   AND cde.excluir = 0 AND (cde.id_web = {idWeb} OR cde.mercado = k.mer))")
+                   + ")";
         }
 
         /// <summary>Ids de las cargas del usuario (de ese tipo); null = sin límite (lo ve todo).</summary>

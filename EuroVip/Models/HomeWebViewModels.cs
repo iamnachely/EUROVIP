@@ -43,6 +43,11 @@ namespace EuroVip.Models
         public string Foto_Clave { get; set; } = "";
         public short? Peso { get; set; }
         public decimal? Precio_Proveedor { get; set; }
+        // CAMBIO 152 · Home de una web (solo cuando se mira una web): ¿sale en esa web?, ¿enlaza otra oferta (la más barata de esa web)?
+        public bool? Web_Visible { get; set; }
+        public bool Web_Cambiada { get; set; }
+        public int? Web_Id_Servicio { get; set; }
+        public bool Web_Con_Cambios { get; set; }
     }
 
     public class HwContenedor
@@ -53,6 +58,8 @@ namespace EuroVip.Models
         public bool Estado { get; set; }
         /// <summary>FASE 29: la sección ordena sus tarjetas por prioridad (★) y después por precio, en vez del orden a mano.</summary>
         public bool Prioridad { get; set; }
+        /// <summary>CAMBIO 152: sección creada solo para la web que se está mirando.</summary>
+        public bool Propia { get; set; }
         public List<HwTarjeta> Tarjetas { get; set; } = new();
     }
 
@@ -83,6 +90,8 @@ namespace EuroVip.Models
         public DateTime? Fin { get; set; }
         /// <summary>Hora de las imágenes del slide (?v=…): cambia al reemplazarlas, así el navegador no muestra la vieja de su caché.</summary>
         public string Version { get; set; } = "0";
+        /// <summary>CAMBIO 152/153: web dueña del slide (null = Home general). Solo se lee si ya se corrió HOME_POR_WEB.</summary>
+        public int? Id_Web { get; set; }
         public List<HwSlideDestino> Destinos { get; set; } = new();
     }
 
@@ -124,9 +133,21 @@ namespace EuroVip.Models
         /// <summary>Circuitos y destinos de ofertas que NO salen en la Home, con el motivo (para que el usuario lo vea).</summary>
         public List<HwFuera> Fuera { get; set; } = new();
         public HwImagenes Imagenes { get; set; } = new();
+        /// <summary>CAMBIO 152: ¿la base ya admite una Home por web?, las webs y la que se está mirando (null = Home general).</summary>
+        public bool PorWeb { get; set; }
+        public List<EuroVip.Services.HomePorWeb.Web> Webs { get; set; } = new();
+        public HwWeb? Web { get; set; }
     }
 
     /// <summary>Algo cargado que no aparece en la Home y por qué.</summary>
+    public class HwWeb
+    {
+        public int Id_Web { get; set; }
+        public string Nombre { get; set; } = "";
+        public string? Mercado { get; set; }
+        public bool Propia { get; set; }
+    }
+
     public class HwFuera
     {
         public string Tipo { get; set; } = "";          // CIRCUITO · OFERTA

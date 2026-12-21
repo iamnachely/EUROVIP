@@ -7642,3 +7642,37 @@ GO
    («Duplicar para otra web o mercado») y fnPortalCargaVisible (filtro «Web» de Consultar ofertas, la misma regla que la web).
    Los Excel de excursiones y traslados aceptan las columnas opcionales Webs, Mercados y Excluir.
    Script para TropitoursVDT2: Database/MULTIWEB_CARGAS_TropitoursVDT2_16DIC2026.sql (idempotente; NO aplicado todavía). */
+
+
+/* ---------- CAMBIO 151: MULTIWEB HOTELES - «¿Para qué web es?» también en los hoteles de la vitrina (21/12/2026) ----------
+   Pedido: «todas las vistas deben de filtrar por web, en las cargas de BackOffice que puedan filtrar en cada vista por el
+   tipo de web» (Hoteles, Ofertas, Paquetes, Circuitos, Excursiones, Traslados, Cruceros). Rama: feature/multiweb-cargas.
+   Los hoteles de BackOffice → Hoteles (vitrina de la Home, Eurovip.inicio tipo_servicio = 'HOTEL') no guardaban web.
+   - Eurovip.tipo_carga: nuevo tipo HOT (hoteles de la vitrina). Sus webs van en Eurovip.carga_destino (no hay tablas nuevas).
+   - Eurovip.spCargaDestinoGuardar: acepta HOT (comprueba que el hotel exista en Eurovip.inicio). Lo demás igual.
+   Sin web elegida = la ven todas las webs (como hoy). No cambia ningún dato existente. Si BackEurovip se publica sin este
+   script, los hoteles se siguen guardando para todas las webs y el editor avisa de que falta el script.
+   Ofertas, Paquetes y Circuitos (tipo SRV) no necesitan script: su filtro «Web» usa lo que ya guarda el CAMBIO 149.
+   Script para TropitoursVDT2: Database/MULTIWEB_HOTELES_TropitoursVDT2_21DIC2026.sql (idempotente; NO aplicado todavía). */
+
+/* =============================================================================
+   CAMBIO 152 · HOME PROPIA POR WEB (21/12/2026) · ramas feature/multiweb-cargas (BackOffice) y feature/grupovdt-web (EuroVip)
+   Script completo: Database/HOME_POR_WEB_TropitoursVDT2_21DIC2026.sql (= EuroVip db/tropitoursvdt/migraciones/020_home_por_web.sql).
+   En palabras sencillas: cada web (GrupoVDT de cada país y marcas blancas) tiene su propia Home: sus secciones, su orden,
+   sus tarjetas ocultas y sus slides. EuroVIP usa la Home general. Cada tarjeta enlaza la oferta más barata que ESA web puede
+   vender. Tablas nuevas: home_web, home_web_seccion, home_web_tarjeta, home_web_slide; columnas id_web en contenedores y
+   carrusel; funciones fnInicioClave, fnInicioServicioWeb, fnHomeWebSecciones, fnHomeWebTarjetas, fnHomeWebSlides;
+   spPortalListarInicio y spPortalListarCarrusel reciben @Mercado / @IdWeb.
+   ============================================================================= */
+
+/* =============================================================================
+   CAMBIO 153 · CADA WEB CON SUS PROPIAS SECCIONES Y SLIDES (21/12/2026) · mismas ramas que el CAMBIO 152
+   Script completo: Database/HOME_WEB_PROPIA_TropitoursVDT2_21DIC2026.sql (= EuroVip db/tropitoursvdt/migraciones/021_home_web_propia.sql).
+   En palabras sencillas: lo que se ve en la Home de una web es SOLO de esa web. Cada web con Home propia tiene sus
+   secciones (filas de Eurovip.contenedores con su id_web) y sus slides (filas de Eurovip.carrusel con su id_web, con sus
+   versiones tablet/móvil y sus precios), copiados una vez de la Home general. La Home general (id_web vacío) es la de EuroVIP.
+   Columnas nuevas: contenedores.id_contenedor_origen y carrusel.id_carrusel_origen (de qué sección o slide general salió
+   la copia; una oferta nueva va en la copia de su sección mientras la web no la mueva). Nuevas versiones de fnHomeWebSecciones,
+   fnHomeWebTarjetas, fnHomeWebSlides y spPortalListarCarrusel. home_web_seccion y home_web_slide dejan de usarse.
+   Las copias de un slide comparten archivo de imagen; al reemplazar la imagen en una web, BackOffice le da un archivo propio.
+   ============================================================================= */

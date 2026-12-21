@@ -10,6 +10,8 @@ namespace EuroVip.Models
         public int? Contenedor { get; set; }
         public short? Campanya { get; set; }
         public string Orden { get; set; } = "recientes";
+        /// <summary>Filtro «Web»: «w:5» / «m:ES» (solo los hoteles elegidos para esa web; con «+» también los de todas) o «t:» (sin web elegida).</summary>
+        public string? Web { get; set; }
         public int Pagina { get; set; } = 1;
         public int Tam { get; set; } = 12;
     }
@@ -64,6 +66,8 @@ namespace EuroVip.Models
     public class HotelGuardarDto
     {
         public int? Id_Servicio { get; set; }   // null = nuevo
+        /// <summary>«¿Para qué web es?» (tipo HOT). null = no se toca.</summary>
+        public EuroVip.Models.DestinoSeleccion? Destinos { get; set; }
         /// <summary>Información para el cliente (CAMBIO 130). null = no se toca.</summary>
         public EuroVip.Services.InfoClienteDto? Info { get; set; }
 

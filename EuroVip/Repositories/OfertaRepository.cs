@@ -130,7 +130,7 @@ namespace EuroVip.Repositories
         {
             using var cn = _db.Conexion();
             await cn.OpenAsync();
-            if (idContenedor is int c && await cn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Eurovip.contenedores WHERE id_contenedor = @c AND id_idioma = 'es' AND estado = 1", new { c }) == 0)
+            if (idContenedor is int c && await cn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Eurovip.contenedores WHERE id_contenedor = @c AND id_idioma = 'es' AND estado = 1" + await HomePorWeb.SoloGeneralAsync(cn), new { c }) == 0)
                 return "Ese contenedor no existe.";
             var ids = (await cn.QueryAsync<int>(@"SELECT s.id_servicio FROM Eurovip.servicio s JOIN Eurovip.servicio_detalle sd ON sd.id_servicio = s.id_servicio AND sd.secuencia = 1
                                                    WHERE sd.id_alojamiento = @aloj AND s.id_idioma = 'ES' AND s.id_tipo_servicio = @tipo", new { aloj, tipo = TipoDe(tipo) })).ToList();
@@ -260,7 +260,7 @@ namespace EuroVip.Repositories
                 return "Esa campaña no existe.";
 
             if (d.CambiarContenedor && d.Id_Contenedor_Inicio is int idCont
-                && await cn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Eurovip.contenedores WHERE id_contenedor = @c AND id_idioma = 'es' AND estado = 1", new { c = idCont }, tx) == 0)
+                && await cn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Eurovip.contenedores WHERE id_contenedor = @c AND id_idioma = 'es' AND estado = 1" + await HomePorWeb.SoloGeneralAsync(cn, tx: tx), new { c = idCont }, tx) == 0)
                 return "Ese contenedor no existe.";
             var claves = await ClavesVitrinaAsync(cn, tx, new[] { d.Id_Servicio });
             var tasas = d.Suplementos.Sum(x => x.Valor);

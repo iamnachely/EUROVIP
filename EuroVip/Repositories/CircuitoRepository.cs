@@ -76,6 +76,8 @@ namespace EuroVip.Repositories
                        (SELECT STRING_AGG(x.id_pais, ',') FROM (SELECT DISTINCT cd.id_pais FROM Eurovip.circuito_destino cd WHERE cd.nombre_circuito = c.nombre_circuito AND cd.id_idioma = c.id_idioma) x) AS Paises,
                        (SELECT COUNT(*) FROM Eurovip.servicio_circuito_alojamiento h WHERE h.nombre_circuito = c.nombre_circuito AND h.id_idioma = c.id_idioma) AS Hoteles,
                        (SELECT COUNT(*) FROM Eurovip.circuito_itinerario d WHERE d.nombre_circuito = c.nombre_circuito AND d.id_idioma = c.id_idioma) AS Dias,
+                       (SELECT STRING_AGG(CAST(scw.id_servicio AS varchar(max)), ',') FROM Eurovip.servicio_circuito scw
+                        WHERE scw.nombre_circuito = c.nombre_circuito AND scw.id_idoma = c.id_idioma) AS Servicios,   -- filtro «Web»: ids de sus salidas
                        ISNULL(sal.Salidas, 0) AS Salidas, ISNULL(sal.Activas, 0) AS SalidasActivas, sal.Proxima AS ProximaSalida, sal.Desde AS PrecioDesde,
                        sal.Ultima AS UltimaSalida,
                        CAST(CASE WHEN EXISTS (SELECT 1 FROM Eurovip.inicio i JOIN Eurovip.servicio_circuito sci ON sci.id_servicio = i.id_servicio

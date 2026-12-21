@@ -163,6 +163,7 @@
 <div class="ui-toolbar">
     <label class="ui-search"><i class="bi bi-search"></i><input id="fQ" type="search" placeholder="Buscar por nombre, código o destino…" /></label>
     <select class="ui-select" id="fPais" title="País"><option value="">Todos los países</option></select>
+    <span id="cxWeb" data-dw-filtro></span>   @* Filtro «Web»: un circuito es de las webs de sus salidas *@
     <button class="ev-btn ghost sm" type="button" onclick="CX.categorias()"><i class="bi bi-tags"></i> Categorías</button>
 </div>
 
@@ -345,6 +346,7 @@ const CX = (() => {
     const drawerCat = EV.drawer($('#cxCat'));
     const tabs = EV.tabs($('#edTabs'), id => { if (id === 'tInfo') pintarInfo(); });
     let lista = [], estado = null, paises = [], categorias = [], regimenes = [];
+    let dw = { pasa: () => true, etiqueta: () => '', activo: false };   // filtro «Web» (eurovip-destinos.js): por las webs de sus salidas
 
     // ======================= LISTA =======================
     async function cargar() {
@@ -353,14 +355,16 @@ const CX = (() => {
         try {
             lista = await EV.api(`/Circuitos/Listar?q=${encodeURIComponent(q)}&pais=${encodeURIComponent(pais)}`);
             lista = [...lista.filter(c => c.peso).sort((a, b) => a.peso - b.peso), ...lista.filter(c => !c.peso)];
-            pintar(q || pais);
+            pintar();
         } catch (e) { $('#cxLista').innerHTML = `<div class="ui-empty"><h3>No pudimos cargar los circuitos</h3><p>${esc(e.message)}</p><button type="button" class="ev-btn" onclick="CX.recargar()"><i class="bi bi-arrow-clockwise"></i> Reintentar</button></div>`; }
     }
 
-    function pintar(filtrando) {
-        if (!lista.length) {
+    function pintar() {
+        const filtrando = !!($('#fQ').value.trim() || $('#fPais').value || dw.activo);
+        const vista = lista.filter(c => dw.pasa(c.servicios));   // filtro «Web»
+        if (!vista.length) {
             $('#cxLista').innerHTML = `<div class="ui-empty"><i class="bi bi-signpost-split big"></i>
-                <h3>${filtrando ? 'No hay circuitos con ese filtro' : 'Todavía no hay circuitos'}</h3>
+                <h3>${filtrando ? 'No hay circuitos con ese filtro' : 'Todavía no hay circuitos'}</h3>${dw.activo ? '<p>Con la web elegida solo salen los circuitos con alguna salida cargada para esa web.</p>' : ''}
                 <p>${filtrando ? 'Prueba con otra búsqueda.' : 'Crea el primero aquí, o hazlo todo junto con la Carga Express.'}</p>
                 <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="ev-btn" onclick="CX.nuevo()"><i class="bi bi-plus-lg"></i> Nuevo circuito</button>
                 <a class="ev-btn ghost" href="/CargaCircuitos/Express"><i class="bi bi-lightning-charge"></i> Carga Express</a></div></div>`;
@@ -370,7 +374,7 @@ const CX = (() => {
         // varios, sale en el de su primer país y la etiqueta muestra todos). Dentro, el mismo orden: prioridad y luego el resto.
         const nombrePais = cod => (paises.find(p => p.valor === cod)?.texto) || cod || 'Sin país';
         const grupos = new Map();
-        lista.forEach(c => { const k = (c.paises || '').split(',')[0].trim(); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); });
+        vista.forEach(c => { const k = (c.paises || '').split(',')[0].trim(); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); });
         // «si le pongo prioridad o peso 1, ese circuito sale de primero»: los grupos con prioridad van arriba (por su mejor
         // prioridad) y dentro de cada grupo la lista ya viene ordenada por prioridad; el resto, por nombre del país.
         const mejor = k => Math.min(...grupos.get(k).map(c => c.peso || 99999));
@@ -393,6 +397,7 @@ const CX = (() => {
                 <div class="cx-body">
                     ${EV.codigoInterno(c.codigo_Interno)}
                     <h3>${esc(c.nombre)}</h3>
+                    ${dw.etiqueta(c.servicios)}
                     <span class="cod"><span title="Identificador del circuito en el catálogo"><i class="bi bi-tag"></i> ${esc(c.codigo)}</span> · <span title="Proveedor"><i class="bi bi-briefcase"></i> ${esc(c.proveedor || c.id_Proveedor)}</span></span>
                     <span class="cx-dest"><i class="bi bi-geo-alt"></i> ${esc(c.destinos || 'Sin destinos')}</span>
                     ${c.precio_Proveedor ? `<span>${EVPrioridad.proveedor(c.precioDesde, c.precio_Proveedor)}</span>` : ''}
@@ -769,6 +774,7 @@ const CX = (() => {
 
         $('#fQ').addEventListener('input', EV.debounce(cargar, 300));
         $('#fPais').addEventListener('change', cargar);
+        dw = window.EVDestinos?.listadoGrupo('SRV', { filtro: $('#cxWeb'), alCambiar: () => lista.length && pintar() }) || dw;   // filtro «Web»
         // ---- portada: subir a /imagenes/circuitos/{Nombre}.webp ----
         const subirPortada = async archivo => {
             if (!archivo) return;

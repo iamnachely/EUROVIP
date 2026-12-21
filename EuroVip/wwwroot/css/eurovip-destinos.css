@@ -40,3 +40,7 @@ td.co-dest .dw-tags, .ex-cuerpo > .dw-tags, .tr-mid > .dw-tags, .cz-card .dw-tag
 .ev-webvista-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ev-webvista-chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: #e8890c; color: #fff;
     font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+/* Filtro «Web»: casilla para sumar las cargas sin web elegida */
+[data-dw-filtro] .dw-incl { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12.5px; font-weight: 600; color: var(--ev-muted, #475569); white-space: nowrap; cursor: pointer; }
+[data-dw-filtro] .dw-incl[hidden] { display: none; }
+[data-dw-filtro] .dw-incl input { margin: 0; accent-color: var(--ev-primary, #0E7C86); }

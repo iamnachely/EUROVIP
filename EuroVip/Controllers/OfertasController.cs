@@ -26,7 +26,12 @@ namespace EuroVip.Controllers
         public IActionResult Index() { ViewData["Tipo"] = OfertaRepository.Tipo; return View(); }
 
         // CAMBIO 150: un usuario con webs asignadas solo ve y toca las ofertas de sus webs.
-        private async Task SoloMias(OfertaFiltro f) => f.SoloMias = await HttpContext.SqlSoloMiasAsync("SRV", "s.id_servicio");
+        // Filtro «Web» (para qué web es cada oferta): va en la misma condición, así filtra la lista, la vista «Por hotel», el calendario y los totales.
+        private async Task SoloMias(OfertaFiltro f) => f.SoloMias = string.Join(" AND ", new[]
+        {
+            await HttpContext.SqlSoloMiasAsync("SRV", "s.id_servicio"),
+            EuroVip.Services.CargaDestinos.SqlFiltroWeb(f.Web, "SRV", "s.id_servicio")
+        }.Where(x => !string.IsNullOrEmpty(x)));
         private async Task<IActionResult?> Ajenas(IEnumerable<int> ids) => await HttpContext.NoEsSuyaAsync("SRV", ids) is string m ? NotFound(new { mensaje = m }) : null;
         private async Task<IActionResult?> Limitado() => (await HttpContext.PermisoWebsAsync()).Todas ? null
             : BadRequest(new { mensaje = "Esto cambia todas las fechas del hotel, también las de otras webs: pídeselo a un administrador." });

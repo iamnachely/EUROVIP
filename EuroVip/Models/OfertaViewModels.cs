@@ -85,6 +85,8 @@ namespace EuroVip.Models
         public string Orden { get; set; } = "fecha";
         public int Pagina { get; set; } = 1;
         public int Tam { get; set; } = 25;
+        /// <summary>Filtro «Web»: «w:5» / «m:ES» (solo las cargadas para esa web o mercado; con «+» también las de todas) o «t:» (sin web elegida).</summary>
+        public string? Web { get; set; }
         /// <summary>CAMBIO 150: condición «solo sus cargas» que pone el servidor para un usuario limitado (nunca viene del navegador).</summary>
         [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever, System.Text.Json.Serialization.JsonIgnore] public string? SoloMias { get; set; }
     }
