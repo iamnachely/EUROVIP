@@ -485,6 +485,8 @@ namespace EuroVip.Services
     {
         public static readonly string[] NombresWebs = { "Webs", "Web", "IDWeb", "Id web" };
         public static readonly string[] NombresMercados = { "Mercados", "Mercado" };
+        /// <summary>CAMBIO 152: las 3 columnas que lleva la plantilla.</summary>
+        public static readonly string[] Titulos = { "Webs", "Mercados", "Excluir" };
         public static readonly string[] NombresExcluir = { "Excluir", "No la ven", "Excluir webs" };
 
         private readonly CargaDestinos _s;
@@ -532,7 +534,7 @@ namespace EuroVip.Services
             {
                 if (!_disponible) return (CargaDestinos.FaltaScript + " Deja vacías Webs, Mercados y Excluir.", "Webs", null);
                 sel = new DestinoSeleccion { Cambiado = true };
-                foreach (var t in Partes(tw)) { if (Web(t) is int w) sel.Webs.Add(w); else return ($"La web «{t}» no existe. Escribe su nombre o número (mira la hoja «Instrucciones»).", "Webs", null); }
+                foreach (var t in Partes(tw)) { if (Web(t) is int w) sel.Webs.Add(w); else return (NoExiste(t), "Webs", null); }
                 foreach (var t in Partes(tm)) { if (Mercado(t) is string m) sel.Mercados.Add(m); else return ($"El mercado «{t}» no existe. Usa {string.Join(", ", _mercados.Select(x => x.Codigo))}.", "Mercados", null); }
                 foreach (var t in Partes(tx))
                 {
@@ -555,8 +557,15 @@ namespace EuroVip.Services
         {
             if (int.TryParse(t, out var n)) return _webs.Any(w => w.Id_Web == n) ? n : null;
             var c = ExcelTabla.Clave(t);
-            return _webs.FirstOrDefault(w => ExcelTabla.Clave(w.Nombre) == c)?.Id_Web;
+            if (_webs.FirstOrDefault(w => ExcelTabla.Clave(w.Nombre) == c) is { } exacta) return exacta.Id_Web;
+            // CAMBIO 152: también con parte del nombre («GrupoVDT España», «grupovdt.com»), si solo hay UNA web que lo lleve
+            var parecidas = Parecidas(c);
+            return parecidas.Count == 1 ? parecidas[0].Id_Web : null;
         }
+        private List<WebCarga> Parecidas(string clave) => clave.Length < 4 ? new() : _webs.Where(w => w.Activo && ExcelTabla.Clave(w.Nombre).Contains(clave)).ToList();
+        private string NoExiste(string t) => Parecidas(ExcelTabla.Clave(t)) is { Count: > 1 } varias
+            ? $"«{t}» puede ser {varias.Count} webs: {string.Join(" · ", varias.Select(w => $"{w.Id_Web} = {w.Nombre}"))}. Escribe el número de la que quieres (o varios separados por comas)."
+            : $"La web «{t}» no existe. Escribe su nombre o número (mira la hoja «Instrucciones»).";
         private string? Mercado(string t)
         {
             var c = ExcelTabla.Clave(t);

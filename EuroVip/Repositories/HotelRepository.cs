@@ -15,7 +15,7 @@ namespace EuroVip.Repositories
         Task<PaginaResultado<HotelListaItem>> ListarAsync(HotelFiltro f);
         Task<(string Campo, string Mensaje)?> RevisarCodigoProveedorAsync(HotelGuardarDto dto);
         Task<List<EuroVip.Services.CatalogoCargas.Proveedor>> ProveedoresAsync();
-        Task<HotelEstadisticas> EstadisticasAsync();
+        Task<HotelEstadisticas> EstadisticasAsync(string? soloMias = null);
         Task<Inicio?> ObtenerAsync(int id);
         Task<int> CrearAsync(HotelGuardarDto dto);
         Task<bool> EditarAsync(HotelGuardarDto dto);
@@ -77,6 +77,7 @@ namespace EuroVip.Repositories
             // Filtro «Web» (tipo HOT): solo números y códigos de 2 letras, armado en CargaDestinos
             var filtroWeb = EuroVip.Services.CargaDestinos.SqlFiltroWeb(f.Web, "HOT", "i.id_servicio");
             if (filtroWeb.Length > 0) where.Add(filtroWeb);
+            if (!string.IsNullOrEmpty(f.SoloMias)) where.Add(f.SoloMias);   // usuario limitado = solo los hoteles de sus webs
 
             var orden = f.Orden switch
             {
@@ -116,15 +117,15 @@ namespace EuroVip.Repositories
             return new PaginaResultado<HotelListaItem> { Items = items, Total = total, Pagina = pagina, Tam = tam };
         }
 
-        public async Task<HotelEstadisticas> EstadisticasAsync()
+        public async Task<HotelEstadisticas> EstadisticasAsync(string? soloMias = null)   // soloMias = condición de usuario limitado (sobre i.id_servicio)
         {
             using var cn = Conexion();
-            return await cn.QuerySingleAsync<HotelEstadisticas>(@"
+            return await cn.QuerySingleAsync<HotelEstadisticas>($@"
                 SELECT COUNT(*) AS Total,
                        ISNULL(SUM(CASE WHEN ISNULL(estado, 1) = 1 THEN 1 ELSE 0 END), 0) AS Visibles,
                        ISNULL(SUM(CASE WHEN ISNULL(estado, 1) = 0 THEN 1 ELSE 0 END), 0) AS Ocultos,
                        AVG(precioWeb) AS PrecioPromedio
-                FROM Eurovip.inicio WHERE tipo_servicio = @tipo AND id_idioma = @idioma", new { tipo = TipoHotel, idioma = IdiomaHotel });
+                FROM Eurovip.inicio i WHERE tipo_servicio = @tipo AND id_idioma = @idioma{(string.IsNullOrEmpty(soloMias) ? "" : " AND " + soloMias)}", new { tipo = TipoHotel, idioma = IdiomaHotel });
         }
 
         public async Task<Inicio?> ObtenerAsync(int id)

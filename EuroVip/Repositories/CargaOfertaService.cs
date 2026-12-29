@@ -215,6 +215,7 @@ namespace EuroVip.Repositories
             {
                 try
                 {
+                    await EuroVip.Services.TurnoCargas.EsperarAsync(cn, tx);   // CAMBIO 152: una carga a la vez (sin interbloqueos)
                     var estaciones = new Dictionary<string, CargaCircuitoService.Estacion>(StringComparer.OrdinalIgnoreCase);
                     if (dto.ConVuelo)
                         foreach (var cod in dto.VuelosIda.Concat(dto.VuelosVuelta).SelectMany(v => new[] { v.AeropuertoOrigen, v.AeropuertoDestino }).Distinct(StringComparer.OrdinalIgnoreCase))

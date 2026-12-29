@@ -465,6 +465,12 @@
         .hx-toolbar { position: static; }
     }
     @@media (prefers-reduced-motion: reduce) { .hx-card, .hx-table tr, .hx-hero-waves g, .hx-hero-ico, .hx-empty .ill .b { animation: none !important; } }
+    /* «¿Para qué web es?» y filtro «Web»: esta pantalla no carga eurovip-ui.css, sin esto salían sin estilo y cortados */
+    .dw-box .ui-f { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; min-width: 0; }
+    .dw-box .ui-f > label { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; gap: 6px; }
+    .dw-box .ui-f > label em { font-style: normal; color: var(--ev-muted); font-weight: 600; }
+    .dw-box .ts-wrapper { width: 100%; }
+    .dw-box .ts-control, #hxWeb .ts-control { border: 1px solid var(--ev-line); border-radius: 14px !important; border-color: var(--ev-line) !important; background: var(--ev-surface) !important; padding: 9px 12px !important; font-size: 14px; font-weight: 600; }
 </style>
 }
 
@@ -597,6 +603,7 @@
         </section>
     </div>
 
+    <div id="bxWeb" data-quien-la-ve="HOT" data-dw-aparte style="margin:0 0 14px"></div>   @* para qué web son los hoteles que se cargan *@
     <div class="bmx-cols">
         <div class="bmx-izq">
             <div class="bmx-buscador">
@@ -983,6 +990,10 @@ const HX = (() => {
     const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     // Esta pantalla no carga eurovip-ui.js (no hay EV): símbolo propio, DOP por defecto como el resto del sistema.
     const simbolo = m => ({ EUR: '€', USD: 'US$', DOP: 'RD$' }[m] || m || 'RD$');
+    // Igual que EV.codigoInterno (eurovip-ui.js): sin esto la lista de hoteles no se pintaba («EV is not defined»)
+    const codigoInterno = (c, chico) => c
+        ? `<div class="ev-codint${chico ? ' chico' : ''}" title="Código interno"><i class="bi bi-upc-scan"></i> Código interno: <b>${esc(c)}</b></div>`
+        : `<div class="ev-codint vacio${chico ? ' chico' : ''}" title="Esta carga no tiene código interno"><i class="bi bi-upc"></i> Sin código interno</div>`;
     const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('es-ES');
     const iniciales = t => (t || '?').replace(/^hotel\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
     const esUrl = s => /^https?:\/\//i.test(s || '');
@@ -1225,7 +1236,7 @@ const HX = (() => {
                     ${h.precioWeb != null ? `<div class="hx-price"><small>desde</small>${fmt(h.precioWeb)} ${simbolo(h.id_Moneda)}</div>` : ''}
                 </div>
                 <div class="hx-body">
-                    ${EV.codigoInterno(h.codigo)}
+                    ${codigoInterno(h.codigo)}
                     <h3>${esc(h.id_Destino)}</h3>
                     <span data-dw-id="${h.id_Servicio}"></span>
                     <span class="hx-reg" title="${esc(h.descripcion)}">${esc(h.descripcion)}</span>
@@ -1257,7 +1268,7 @@ const HX = (() => {
             <tbody>${items.map((h, n) => `
                 <tr style="--n:${n}">
                     <td>${h.imagen ? `<img class="hx-thumb" src="${esc(h.imagen)}" alt="" data-ini="${esc(iniciales(h.id_Destino))}" loading="lazy" onerror="HX._sinMini(this)">` : `<div class="hx-thumb">${esc(iniciales(h.id_Destino))}</div>`}</td>
-                    <td>${EV.codigoInterno(h.codigo, true)}<div class="hx-name">${EVPrioridad.estrella(h.peso)} ${esc(h.id_Destino)}</div><small style="color:var(--ev-muted)">${h.caratulaDestino && !esUrl(h.caratulaDestino) ? esc(h.caratulaDestino) + ' · ' : ''}#${h.id_Servicio}${h.nombre_Campanya ? ' · ' + esc(h.nombre_Campanya) : ''}</small><span data-dw-id="${h.id_Servicio}"></span></td>
+                    <td>${codigoInterno(h.codigo, true)}<div class="hx-name">${EVPrioridad.estrella(h.peso)} ${esc(h.id_Destino)}</div><small style="color:var(--ev-muted)">${h.caratulaDestino && !esUrl(h.caratulaDestino) ? esc(h.caratulaDestino) + ' · ' : ''}#${h.id_Servicio}${h.nombre_Campanya ? ' · ' + esc(h.nombre_Campanya) : ''}</small><span data-dw-id="${h.id_Servicio}"></span></td>
                     <td><span class="hx-reg">${esc(h.descripcion)}</span></td>
                     <td><b>${h.precioWeb != null ? fmt(h.precioWeb) + ' ' + simbolo(h.id_Moneda) : '—'}</b>${h.precio_Proveedor ? '<br>' + EVPrioridad.proveedor(h.precioWeb, h.precio_Proveedor) : ''}</td>
                     <td>${esc(h.origen)} → ${esc(h.id_PaisDestino)}</td>
@@ -1390,7 +1401,7 @@ const HX = (() => {
         if (!home) { toast('Escribe el destino de la web donde saldrán los hoteles (paso 3).', 'err'); $('#bxHome').focus(); return; }
         const btn = $('#bxCargar'); btn.disabled = true; btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Cargando…';
         try {
-            const r = await api('/Hoteles/BmCargar', { method: 'POST', body: JSON.stringify({ codigos: [...bx.sel.keys()], destinoBm: bx.destino, destino: home, pais: bx.pais, regimen: $('#bxReg').value, visible: $('#bxVis').checked }) });
+            const r = await api('/Hoteles/BmCargar', { method: 'POST', body: JSON.stringify({ codigos: [...bx.sel.keys()], destinoBm: bx.destino, destino: home, pais: bx.pais, regimen: $('#bxReg').value, visible: $('#bxVis').checked, destinos: window.EVDestinos?.valorDe($('#bxWeb')) || null }) });
             bxMostrarResultado(r);
             toast(r.mensaje, r.guardados === r.total ? 'ok' : 'err');
             r.resultado.filter(x => x.ok).forEach(x => bx.sel.delete(x.codigo));
@@ -1530,8 +1541,8 @@ const HX = (() => {
         EVCodigo.proveedores(campo('Id_Proveedor'), h?.id_Proveedor || '').catch(() => { });
         const c = EVCodigo.campo(campo('Codigo'), { producto: 'HOTEL', clave: () => editandoId ?? '', anterior: () => codigoAntes });
         campo('Codigo').value = codigoAntes; c.reiniciar();
-        $('#frmCodInt').innerHTML = h ? EV.codigoInterno(h.codigo) : '';   // código interno en rojo bajo el título
-        campo('Codigo').oninput = () => $('#frmCodInt').innerHTML = EV.codigoInterno(campo('Codigo').value.trim() || null);   // se ve mientras se escribe
+        $('#frmCodInt').innerHTML = h ? codigoInterno(h.codigo) : '';   // código interno en rojo bajo el título
+        campo('Codigo').oninput = () => $('#frmCodInt').innerHTML = codigoInterno(campo('Codigo').value.trim() || null);   // se ve mientras se escribe
     }
 
     function valoresPorDefecto() {
@@ -1743,7 +1754,7 @@ const HX = (() => {
             h.imagen = (await api(`/Hoteles/Imagen?id=${id}&nombre=${encodeURIComponent((h.id_Destino || '').trim())}`).catch(() => null))?.imagen?.url;
             $('#detTitulo').textContent = h.id_Destino;
             $('#detSub').textContent = `#${h.id_Servicio} · ${h.estado === false ? 'Oculto' : 'Visible en la web'}`;
-            $('#detCodInt').innerHTML = EV.codigoInterno(h.codigo);
+            $('#detCodInt').innerHTML = codigoInterno(h.codigo);
             const fila = (t, v, w) => `<div class="${w ? 'w' : ''}"><dt>${t}</dt><dd>${v == null || v === '' ? '<span style="color:var(--ev-muted)">—</span>' : esc(v)}</dd></div>`;
             const camp = ultimos.find(x => x.id_Servicio === id)?.nombre_Campanya;
             $('#detBody').innerHTML = `

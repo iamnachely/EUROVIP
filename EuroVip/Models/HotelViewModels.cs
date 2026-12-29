@@ -12,6 +12,8 @@ namespace EuroVip.Models
         public string Orden { get; set; } = "recientes";
         /// <summary>Filtro «Web»: «w:5» / «m:ES» (solo los hoteles elegidos para esa web; con «+» también los de todas) o «t:» (sin web elegida).</summary>
         public string? Web { get; set; }
+        /// <summary>Usuario con webs asignadas: solo sus hoteles (lo pone siempre el servidor, nunca el navegador).</summary>
+        public string? SoloMias { get; set; }
         public int Pagina { get; set; } = 1;
         public int Tam { get; set; } = 12;
     }

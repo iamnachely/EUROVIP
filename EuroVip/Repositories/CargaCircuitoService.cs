@@ -205,6 +205,7 @@ namespace EuroVip.Repositories
             {
                 try
                 {
+                    await EuroVip.Services.TurnoCargas.EsperarAsync(cn, tx);   // CAMBIO 152: una carga a la vez (sin interbloqueos)
                     // 1) Circuito nuevo (versión Express)
                     if (dto.NuevoCircuito is not null)
                     {
@@ -429,6 +430,7 @@ namespace EuroVip.Repositories
         internal static string MensajeAmigable(Exception ex) => ex switch
         {
             SqlException { Number: 547 } => "un dato no coincide con los catálogos (revisa campaña, proveedor, aeropuertos o categoría).",
+            SqlException { Number: 1205 } => "la base de datos estaba ocupada con otro cambio al mismo tiempo. Vuelve a pulsar «Cargar».",
             SqlException { Number: 2627 or 2601 } => "hay datos repetidos.",
             _ => ex.Message
         };

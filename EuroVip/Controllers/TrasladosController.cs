@@ -172,7 +172,7 @@ namespace EuroVip.Controllers
             static string Lista(Dictionary<string, string> d) => string.Join(" · ", d.Values);
             var monedas = (await CatalogoCargas.MonedasAsync(cn)).OrderBy(m => m).ToList();
             var proveedores = await CatalogoCargas.ProveedoresAsync(cn);
-            var datos = new ExcelTabla.Hoja("Traslados", Columnas, new List<object?[]>
+            var datos = new ExcelTabla.Hoja("Traslados", Columnas.Concat(DestinosExcel.Titulos).ToArray(), new List<object?[]>
             {
                 new object?[] { "Aeropuerto Punta Cana → hoteles de Punta Cana", "Compartido", "Estándar", "Autobús", "PUJ", "Punta Cana", "", 2, 30, 1, 1,
                                 "Por persona", "USD", 25m, 15m, "Sí", 24, "TRPUJBAV1", proveedores.FirstOrDefault()?.Nombre, "Traslado compartido desde el aeropuerto a tu hotel en Bávaro.", "Sí", 1, 35m },

@@ -69,8 +69,8 @@
             <div class="dw-head"><i class="bi bi-globe2"></i><b>¿Para qué web es?</b><span class="dw-actual" data-dw="actual"></span></div>
             ${limitado ? `<div class="dw-nota"><i class="bi bi-person-lock"></i> Tu usuario carga solo para: <b>${webs.map(w => esc(w.nombre)).join(', ') || 'ninguna web (pide que te asignen una)'}</b>.</div>` : `
             <div class="dw-modo">
-                <label><input type="radio" name="dw-modo-${tipo}" value="todas" data-dw="todas" checked> Todas las webs</label>
-                <label><input type="radio" name="dw-modo-${tipo}" value="elegir" data-dw="elegir"> Elegir webs o mercados</label>
+                <label><input type="radio" name="dw-modo-${tipo}${caja.id}" value="todas" data-dw="todas" checked> Todas las webs</label>
+                <label><input type="radio" name="dw-modo-${tipo}${caja.id}" value="elegir" data-dw="elegir"> Elegir webs o mercados</label>
             </div>`}
             <div data-dw="panel" ${limitado ? '' : 'hidden'}>
                 <div class="dw-rapidos">${grupos.map(([m]) => `<button type="button" class="ev-btn ghost sm" data-dw-marca="${m}"><i class="bi bi-plus-lg"></i> Todo ${esc(MARCAS[m])}</button>`).join('')}</div>
@@ -155,7 +155,8 @@
         };
     }
 
-    const cajaDe = tipo => document.querySelector(`[data-quien-la-ve="${tipo}"]`);
+    // data-dw-aparte = otro bloque del mismo tipo en la pantalla (Hoteles › Booking Motor): se lee con valorDe(caja)
+    const cajaDe = tipo => document.querySelector(`[data-quien-la-ve="${tipo}"]:not([data-dw-aparte])`);
     const listas = new Map();   // caja → promesa de pintado
 
     function asegurar(caja) {
@@ -184,6 +185,7 @@
             reiniciar(caja, filas);
             pintarDuplicar(caja);
         },
+        valorDe: caja => valor(caja),
         valor: tipo => { const c = cajaDe(tipo); return c ? valor(c) : null; },
         listar,
         /** Etiquetas (HTML) de varias cargas: { id: html }. */

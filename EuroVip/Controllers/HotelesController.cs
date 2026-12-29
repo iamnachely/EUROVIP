@@ -36,20 +36,28 @@ namespace EuroVip.Controllers
             var modelo = new HotelesPaginaViewModel
             {
                 Monedas = await _repo.MonedasAsync(),
-                Estadisticas = await _repo.EstadisticasAsync(),
+                Estadisticas = await _repo.EstadisticasAsync(await SoloMiasAsync()),
                 Destinos = await _repo.DestinosAsync()
             };
             return View(modelo);
         }
 
+        // Usuario con webs asignadas: solo ve y toca los hoteles de sus webs, como en el resto de las cargas (CAMBIO 150).
+        // Mientras falte el script MULTIWEB_HOTELES los hoteles son de todas las webs y todo sigue como siempre.
+        private async Task<bool> HotListoAsync() => (await HttpContext.RequestServices.GetRequiredService<CargaDestinos>().TiposAsync()).Contains("HOT");
+        private async Task<string> SoloMiasAsync() => await HotListoAsync() ? await HttpContext.SqlSoloMiasAsync("HOT", "i.id_servicio") : "";
+        private async Task<IActionResult?> Ajeno(int id) =>
+            await HotListoAsync() && await HttpContext.NoEsSuyaAsync("HOT", new[] { id }) is string m ? NotFound(new { mensaje = m }) : null;
+
         [HttpGet]
         public async Task<IActionResult> Listar([FromQuery] HotelFiltro filtro)
         {
+            filtro.SoloMias = await SoloMiasAsync();
             var resultado = await _repo.ListarAsync(filtro);
             var portadas = await _mm.PortadasAsync(TipoMm);
             foreach (var h in resultado.Items)
                 h.Imagen = portadas.TryGetValue(h.Id_Servicio.ToString(), out var u) ? u : _img.Buscar(TipoImagen, h.Id_Destino)?.Url;
-            var stats = await _repo.EstadisticasAsync();
+            var stats = await _repo.EstadisticasAsync(filtro.SoloMias);
             return Json(new { resultado.Items, resultado.Total, resultado.Pagina, resultado.Tam, resultado.Paginas, stats });
         }
 
@@ -84,6 +92,8 @@ namespace EuroVip.Controllers
             public string? Pais { get; set; }
             public string? Regimen { get; set; }
             public bool Visible { get; set; } = true;
+            /// <summary>«¿Para qué web es?»: vale para todos los hoteles elegidos.</summary>
+            public DestinoSeleccion? Destinos { get; set; }
         }
 
         /// <summary>
@@ -105,6 +115,11 @@ namespace EuroVip.Controllers
             var regimen = Regimenes.FirstOrDefault(r => r.Equals((d.Regimen ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) ?? "Solo Habitación";
             var pais = (d.Pais ?? "DO").Trim().ToUpperInvariant();
             if (pais.Length != 2) pais = "DO";
+
+            // «¿Para qué web es?» se revisa ANTES de guardar ninguno
+            var (malWeb, permisoWeb, _) = await HttpContext.RevisarDestinosAsync(d.Destinos, nueva: true);
+            if (malWeb is not null) return BadRequest(new { mensaje = malWeb });
+            var hotListo = await HotListoAsync();
 
             var camps = (await _repo.CampanyasAsync(HotelRepository.IdiomaHotel)).ToList();
             var conts = (await _repo.ContenedoresAsync(HotelRepository.IdiomaHotel)).ToList();
@@ -134,6 +149,7 @@ namespace EuroVip.Controllers
                 try
                 {
                     var id = await _repo.CrearAsync(dto);
+                    var avisoWeb = hotListo ? await HttpContext.GuardarDestinosAsync("HOT", id, d.Destinos, permisoWeb, nueva: true) : "";
                     var foto = false;
                     try
                     {
@@ -148,7 +164,7 @@ namespace EuroVip.Controllers
                     await PorDefectoAsync(TipoMm, id, dto.CaratulaDestino, foto || _img.Buscar(TipoImagen, dto.Id_Destino) is not null);
                     await Auditar("Hotel_Crear", id, new { dto, origen = "BookingMotor", codigo, destinoBm = codigoBm });
                     existentes.Add(ExcelTabla.Clave(dto.Id_Destino)); guardados++;
-                    resultado.Add(new { codigo, nombre = h.Nombre, ok = true, id, foto, mensaje = foto ? "Cargado con su foto." : "Cargado (sin foto)." });
+                    resultado.Add(new { codigo, nombre = h.Nombre, ok = true, id, foto, mensaje = (foto ? "Cargado con su foto." : "Cargado (sin foto).") + avisoWeb });
                 }
                 catch (Exception ex)
                 {
@@ -163,11 +179,12 @@ namespace EuroVip.Controllers
         [HttpGet] public Task<IActionResult> BmHoteles(string destino, string? q, int pagina, CancellationToken ct) => BM(async () => await _bm.HotelesAsync(destino, q, pagina, ct));
 
         [HttpGet]
-        public async Task<IActionResult> Estadisticas() => Json(await _repo.EstadisticasAsync());
+        public async Task<IActionResult> Estadisticas() => Json(await _repo.EstadisticasAsync(await SoloMiasAsync()));
 
         [HttpGet]
         public async Task<IActionResult> Obtener(int id)
         {
+            if (await Ajeno(id) is { } ajeno) return ajeno;
             var hotel = await _repo.ObtenerAsync(id);
             return hotel is null ? NotFound(new { mensaje = "No encontramos ese hotel." }) : Json(hotel);
         }
@@ -191,6 +208,7 @@ namespace EuroVip.Controllers
                     .ToDictionary(x => x.Key, x => x.Value!.Errors.First().ErrorMessage);
                 return BadRequest(new { mensaje = "Revisa los campos marcados.", errores });
             }
+            if (dto.Id_Servicio is int idH && await Ajeno(idH) is { } ajeno) return ajeno;
             // Nada de nombres basura ("222") ni destinos que no existen o están mal escritos.
             if (await RevisarAsync(dto) is var (campo, mal))
                 return BadRequest(new { mensaje = mal, errores = new Dictionary<string, string> { [campo] = mal } });
@@ -320,7 +338,7 @@ namespace EuroVip.Controllers
                 CargaExcel.ColumnaProveedor(proveedores),
                 new() { Nombre = "Notas", Campo = "Notas", Tipo = "largo" },
                 Num("Prioridad", "Peso", "Peso"), Num("Precio proveedor", "Precio_Proveedor", "Precio del proveedor"),
-            }.Concat(CargaExcel.ColumnasInfo()).ToList();   // + Incluye … Oferta especial (opcionales)
+            }.Concat(CargaExcel.ColumnasInfo()).Concat(await HotListoAsync() ? DestinosExcel.Columnas() : Array.Empty<CargaExcelColumna>()).ToList();   // + Webs, Mercados, Excluir (opcionales)   // + Incluye … Oferta especial (opcionales)
         }
 
         /// <summary>Plantilla: hoja «Hoteles» (una fila por hotel) y hoja «Instrucciones» con campañas, secciones, monedas y destinos.</summary>
@@ -337,7 +355,7 @@ namespace EuroVip.Controllers
             // Destinos de ejemplo que SÍ existen (si no, la fila de ejemplo saldría con error al subirla)
             string Dest(string quiero, int i) => destinos.FirstOrDefault(x => ExcelTabla.Clave(x) == ExcelTabla.Clave(quiero)) ?? destinos.ElementAtOrDefault(i) ?? quiero;
             var seccion = conts.FirstOrDefault(c => ExcelTabla.Clave(c.Nombre).Contains("hotel"))?.Nombre ?? conts.FirstOrDefault()?.Nombre;
-            var datos = new ExcelTabla.Hoja("Hoteles", Columnas, new List<object?[]>
+            var datos = new ExcelTabla.Hoja("Hoteles", await HotListoAsync() ? Columnas.Concat(DestinosExcel.Titulos).ToArray() : Columnas, new List<object?[]>
             {
                 new object?[] { "Riu Palace Bavaro", Dest("Punta Cana", 0), "Todo Incluido", "603258", 1290m, 7, "DOP", camp, "DO", "Santo Domingo", "DO", "18.7357", "-68.4447", seccion, "Sí", "HOTRIUPB1", proveedores.FirstOrDefault()?.Nombre, null, 1, 1450m },
                 new object?[] { "Iberostar Selection Hacienda Dominicus", Dest("La Romana", 1), "Todo Incluido", "702115", 1450m, 7, "DOP", camp, "DO", "Santo Domingo", "DO", null, null, seccion, "Sí", "", "", "Ejemplo: borra estas filas y pon tus hoteles.", null, null },
@@ -364,9 +382,11 @@ namespace EuroVip.Controllers
                 new object?[] { "Prioridad", "Opcional. 1 sale primero en la web, 2 segundo… Vacío = se ordena por precio.", null },
                 new object?[] { "Precio proveedor", "Opcional. Precio del proveedor en su web (nuestro precio no cambia).", null },
                 CargaExcel.AyudaInfo(3),
-                new object?[] { "", "", null },
-                new object?[] { "Campañas", "Nombre", "Tipo" },
             };
+            if (await HotListoAsync())   // Webs, Mercados, Excluir y las webs válidas
+                ayuda.AddRange(DestinosExcel.Ayuda(await HttpContext.RequestServices.GetRequiredService<CargaDestinos>().WebsAsync()).Select(a => new object?[] { a[0], a[1], null }));
+            ayuda.Add(new object?[] { "", "", null });
+            ayuda.Add(new object?[] { "Campañas", "Nombre", "Tipo" });
             ayuda.AddRange(camps.Select(c => new object?[] { c.Id_Campanya.ToString(), c.Nombre, c.Id_Tipo_Servicio }));
             ayuda.Add(new object?[] { "", "", null }); ayuda.Add(new object?[] { "Secciones de la web", "Posición", null });
             ayuda.AddRange(conts.Select(c => new object?[] { c.Nombre, c.Posicion, null }));
@@ -403,6 +423,7 @@ namespace EuroVip.Controllers
             var porDefecto = CampanyaPorDefecto(camps);
             var r = new CargaExcelResultado { Guardado = guardar };
             var vistas = new HashSet<string>();
+            var dx = await HotListoAsync() ? await DestinosExcel.CrearAsync(HttpContext) : null;   // columnas Webs / Mercados / Excluir
             var proveedores = await _repo.ProveedoresAsync();
             var codigos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             decimal? minimo; using (var cnMin = HttpContext.RequestServices.GetRequiredService<ICircuitoRepository>().Conexion()) minimo = await PreciosMinimos.ObtenerAsync(cnMin, PreciosMinimos.Hoteles);   // CAMBIO 139
@@ -451,6 +472,8 @@ namespace EuroVip.Controllers
                 if (mal is null && !vistas.Add(ExcelTabla.Clave(dto.Id_Destino))) mal = "Está repetido en el Excel.";
                 if (mal is null && dto.Codigo is not null && !codigos.Add(dto.Codigo)) mal = $"El código «{dto.Codigo}» está repetido en el Excel.";
                 if (CargaExcel.RevisarMinimo(r, fila, PreciosMinimos.Hoteles, minimo, dto.PrecioWeb, "Precio", dto.Id_Destino) is string mMin) { if (mal is null) fila.Columna = "Precio"; mal ??= mMin; }
+                DestinoSeleccion? selWeb = null;
+                if (mal is null && dx is not null) { var (malW, colW, sW) = await dx.LeerAsync(f); if (malW is null) selWeb = sW; else { mal = malW; fila.Columna = colW; } }
                 fila.Nombre = dto.Id_Destino;
                 fila.Detalle = $"{dto.CaratulaDestino} · {dto.Descripcion} · {(dto.PrecioWeb is decimal p ? p.ToString("N2") + " " + moneda : "sin precio")}";
                 fila.Mensaje = mal; fila.Ok = mal is null;
@@ -458,6 +481,8 @@ namespace EuroVip.Controllers
                 try
                 {
                     fila.Id = await _repo.CrearAsync(dto);
+                    var avisoW = dx is null ? "" : await dx.GuardarAsync("HOT", fila.Id.Value, selWeb);
+                    if (avisoW.Length > 0) fila.Avisos.Add(avisoW.Trim());
                     if (dto.Info is { Vacia: false }) await InfoAsync(fila.Id.Value, dto.Info);
                     await PorDefectoAsync(TipoMm, fila.Id.Value, dto.CaratulaDestino, _img.Buscar(TipoImagen, dto.Id_Destino) is not null);
                     r.Guardadas++;
@@ -474,6 +499,7 @@ namespace EuroVip.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CambiarEstado(int id)
         {
+            if (await Ajeno(id) is { } ajeno) return ajeno;
             var nuevo = await _repo.CambiarEstadoAsync(id);
             if (nuevo is null) return NotFound(new { mensaje = "No encontramos ese hotel." });
             await Auditar("Hotel_Estado", id, new { estado_nuevo = nuevo });
@@ -484,6 +510,7 @@ namespace EuroVip.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Eliminar(int id)
         {
+            if (await Ajeno(id) is { } ajeno) return ajeno;
             var eliminado = await _repo.EliminarAsync(id);
             if (eliminado is null) return NotFound(new { mensaje = "No encontramos ese hotel." });
             await _mm.EliminarProductoAsync(TipoMm, id.ToString());   // su foto (Eurovip.multimedia)
@@ -510,6 +537,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(12_000_000)]
         public async Task<IActionResult> SubirImagen([FromForm] int id, IFormFile? archivo)
         {
+            if (await Ajeno(id) is { } ajeno) return ajeno;
             var h = await _repo.ObtenerAsync(id);
             if (h is null) return NotFound(new { mensaje = "Guarda primero el hotel: la foto va con él." });
             if (archivo is null || archivo.Length == 0) return BadRequest(new { mensaje = "Elige una imagen." });
@@ -531,6 +559,7 @@ namespace EuroVip.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> EliminarImagen(int id)
         {
+            if (await Ajeno(id) is { } ajeno) return ajeno;
             var h = await _repo.ObtenerAsync(id);
             if (h is null) return NotFound(new { mensaje = "No encontramos ese hotel." });
             var quitada = await _mm.QuitarUsoAsync(TipoMm, id.ToString(), "PORTADA") > 0;
@@ -547,6 +576,7 @@ namespace EuroVip.Controllers
         public async Task<IActionResult> Imagenes()
         {
             var tarjetas = await _repo.TarjetasAsync();
+            if (await HotListoAsync() && await HttpContext.CargasMiasAsync("HOT") is { } mias) tarjetas = tarjetas.Where(t => mias.Contains(t.Id)).ToList();
             var fotos = new List<object>();
             var sinFoto = new List<object>();
             foreach (var (id, nombre) in tarjetas)

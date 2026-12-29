@@ -184,6 +184,7 @@ namespace EuroVip.Repositories
 
             using (var tx = cn.BeginTransaction())
             {
+                await EuroVip.Services.TurnoCargas.EsperarAsync(cn, tx);   // CAMBIO 152: una carga a la vez (sin interbloqueos)
                 foreach (var id in ids)
                     for (var v = 1; v <= veces; v++)
                     {

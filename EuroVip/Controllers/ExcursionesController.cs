@@ -185,7 +185,7 @@ namespace EuroVip.Controllers
             var proveedores = await CatalogoCargas.ProveedoresAsync(cn);
             // Ejemplos con destinos que existen (si no, la fila de ejemplo daría error)
             var ej = destinos.Select(d => d.Destino).Where(d => d is "Punta Cana" or "Samaná" or "La Romana").DefaultIfEmpty(destinos.FirstOrDefault().Destino ?? "Punta Cana").ToList();
-            var datos = new ExcelTabla.Hoja("Excursiones", Columnas, new List<object?[]>
+            var datos = new ExcelTabla.Hoja("Excursiones", Columnas.Concat(DestinosExcel.Titulos).ToArray(), new List<object?[]>
             {
                 new object?[] { "Isla Saona en catamarán", ej[0], "DOP", 4500m, "Sí", "EXCSAONA1", proveedores.FirstOrDefault()?.Nombre, "Día completo en Isla Saona: catamarán, almuerzo buffet, bebidas y piscina natural.", 1, 5200m },
                 new object?[] { "Cascada El Limón a caballo", ej[^1], "USD", 55m, "No", "", "", "Paseo a caballo hasta la cascada El Limón con almuerzo típico." },

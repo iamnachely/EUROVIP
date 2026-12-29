@@ -264,7 +264,7 @@ namespace EuroVip.Services
                 if (porNumero.TryGetValue(fila.Fila, out var f))
                     foreach (var c in columnas) fila.Valores[c.Nombre] = f.Texto(c.Nombres);
                 var a = ayuda.GetValueOrDefault(fila.Fila);
-                if (a is not null) { fila.Avisos = a.Avisos; fila.Dudas = a.Dudas; }
+                if (a is not null) { fila.Avisos = a.Avisos.Concat(fila.Avisos).ToList(); fila.Dudas = a.Dudas; }
                 if (!fila.Ok) TodosLosErrores(fila, columnas);
                 if (fila.Ok || a is null || a.Dudas.Count == 0) continue;
                 var d = a.Dudas[0];
